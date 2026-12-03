@@ -1,6 +1,16 @@
 <!doctype html>
-<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#090d1d"><title>SOCIAL LIVE TRA LA LA</title><link rel="stylesheet" href="/style.css"></head>
-<body><div class="shell">
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090d1d">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<title>SOCIAL LIVE TRA LA LA</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="shell">
 <header><div class="brand"><div class="logo">S</div><div><b>SOCIAL LIVE</b><small>TRA LA LA</small></div></div><div id="userBadge" class="user-badge hidden"></div></header>
 <main>
 <section id="authView" class="auth-layout"><div class="hero"><span class="eyebrow">LIVE • CHAT • CONNECT</span><h1>Intră în<br><em>lumea LIVE.</em></h1><p>Conectează-te cu oameni, pornește transmisii și discută în timp real.</p><div class="pills"><span>● LIVE video</span><span>✦ Chat instant</span><span>♥ Comunitate</span></div></div>
@@ -9,4 +19,18 @@
 <div class="dashboard"><div class="panel start-panel"><div class="live-icon">▶</div><h3>Este rândul tău!</h3><p>Pornește camera și intră LIVE cu comunitatea.</p><button id="startLive" class="primary wide">＋ Pornește LIVE</button><p id="cameraStatus" class="muted tiny">Camera va cere permisiunea browserului.</p></div><div class="panel"><div class="panel-head"><h3>LIVE acum</h3><span class="live-dot">● LIVE</span></div><div id="liveList" class="live-list"><div class="empty">Se încarcă transmisiile...</div></div></div></div>
 <div id="studio" class="studio hidden"><div class="panel-head"><div><span class="eyebrow">STUDIO LIVE</span><h3 id="studioTitle">Transmisia ta</h3></div><button id="stopLive" class="danger">Oprește LIVE</button></div><div class="studio-grid"><div class="video-wrap"><video id="localVideo" autoplay muted playsinline></video><div class="camera-message" id="cameraMessage">Camera se pregătește…</div><div id="overlayText" class="overlay-text"></div><span class="onair">● LIVE</span></div><div class="chat panel"><h3>Chat LIVE</h3><div id="messages" class="messages"></div><form id="chatForm"><input id="chatInput" maxlength="300" placeholder="Scrie un mesaj..." autocomplete="off"><button class="primary">➤</button></form><label class="overlay-control">Text pe cameră<input id="overlayInput" maxlength="80" placeholder="Mesaj afișat peste video"></label></div></div></div>
 <div id="viewer" class="studio hidden"><div class="panel-head"><div><span class="eyebrow">TRANSMISIE ÎN DIRECT</span><h3 id="viewerTitle">LIVE</h3></div><button id="leaveViewer" class="ghost">Înapoi</button></div><div class="studio-grid"><div class="video-wrap"><video id="remoteVideo" autoplay playsinline></video><div id="viewerMessage" class="camera-message">Se conectează la transmisie…</div></div><div class="chat panel"><h3>Chat LIVE</h3><div id="viewerMessages" class="messages"></div><form id="viewerChatForm"><input id="viewerChatInput" maxlength="300" placeholder="Scrie un mesaj..." autocomplete="off"><button class="primary">➤</button></form></div></div></div>
-</section></main><footer>© 2026 SOCIAL LIVE TRA LA LA <span>Conectează-te. Exprimă-te. Fii LIVE.</span></footer></div><script src="/socket.io/socket.io.js"></script><script src="/app.js"></script></body></html>
+</section>
+</main>
+<footer>© 2026 SOCIAL LIVE TRA LA LA <span>Conectează-te. Exprimă-te. Fii LIVE.</span></footer>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/app.js"></script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/service-worker.js').catch(console.error);
+  });
+}
+</script>
+</body>
+</html>
