@@ -21,7 +21,21 @@ let db = loadDB();
 function saveDB() { fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2)); }
 
 app.use(express.json({limit:'1mb'}));
-app.use(express.static(path.join(__dirname, 'public')));
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
+
+app.get('/style.css', (req, res) => {
+  res.sendFile(path.join(__dirname, 'style.css'));
+});
+
+app.get('/app.js', (req, res) => {
+  res.sendFile(path.join(__dirname, 'app.js'));
+});
+
+app.get('/healthz', (req, res) => {
+  res.status(200).send('OK');
+});
 
 function publicUser(u) { return { id:u.id, username:u.username, createdAt:u.createdAt }; }
 function auth(req,res,next) {
