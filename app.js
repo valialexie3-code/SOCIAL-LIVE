@@ -11,7 +11,21 @@ $('#authForm').addEventListener('submit',async e=>{e.preventDefault();showError(
 async function enterApp(){try{const d=await api('/api/me');me=d.user;authView.classList.add('hidden');appView.classList.remove('hidden');$('#userBadge').textContent='@'+me.username;$('#userBadge').classList.remove('hidden');connectSocket();}catch{logout();}}
 function logout(){if(socket)socket.disconnect();token='';me=null;localStorage.removeItem('stll_token');authView.classList.remove('hidden');appView.classList.add('hidden');$('#userBadge').classList.add('hidden');}
 $('#logout').onclick=logout;
-function connectSocket(){socket=io({auth:{token}});socket.on('connect',()=>socket.emit('live:list'));socket.on('live:list',renderLives);socket.on('live:changed',()=>socket.emit('live:list'));socket.on('app:error',msg=>alert(msg));socket.on('chat:message',m=>{if(m.roomId===currentLive)appendMessage($('#messages'),m);if(m.roomId===viewerRoom)appendMessage($('#viewerMessages'),m);});
+function connectSocket(){socket=io({auth:{token}});socket.on('live:gift', g => {
+  const msg = {
+    roomId: g.roomId,
+    system: true,
+    text: `🎁 @${g.username} a trimis ${g.label} (+${g.points} puncte)`
+  };
+
+  if (g.roomId === currentLive) {
+    appendMessage($('#messages'), msg);
+  }
+
+  if (g.roomId === viewerRoom) {
+    appendMessage($('#viewerMessages'), msg);
+  }
+});socket.on('connect',()=>socket.emit('live:list'));socket.on('live:list',renderLives);socket.on('live:changed',()=>socket.emit('live:list'));socket.on('app:error',msg=>alert(msg));socket.on('chat:message',m=>{if(m.roomId===currentLive)appendMessage($('#messages'),m);if(m.roomId===viewerRoom)appendMessage($('#viewerMessages'),m);});
 socket.on('live:started',({id})=>{currentLive=id;$('#studio').classList.remove('hidden');$('#studioTitle').textContent='Transmisia ta';$('#messages').innerHTML='';});
 socket.on('rtc:viewer',async({viewerId})=>{if(!localStream)return;const pc=makePeer(viewerId,false);localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));const offer=await pc.createOffer();await pc.setLocalDescription(offer);socket.emit('rtc:offer',{to:viewerId,offer});});
 socket.on('rtc:offer',async({from,offer})=>{if(!viewerRoom)return;const pc=makePeer(from,true);await pc.setRemoteDescription(offer);const answer=await pc.createAnswer();await pc.setLocalDescription(answer);socket.emit('rtc:answer',{to:from,answer});});
