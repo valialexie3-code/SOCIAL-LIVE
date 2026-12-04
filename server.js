@@ -172,6 +172,34 @@ io.on('connection', socket => {
     battles.delete(battleId);
   }, 120000);
 });
+  socket.on('battle:gift', ({ battleId, team, gift }) => {
+  const battle = battles.get(battleId);
+
+  if (!battle || battle.status !== 'active') return;
+
+  const gifts = {
+    rose: 10,
+    heart: 20,
+    diamond: 50,
+    crown: 100
+  };
+
+  const points = gifts[gift];
+
+  if (!points || !['red', 'blue'].includes(team)) return;
+
+  if (team === 'red') {
+    battle.redScore += points;
+  } else {
+    battle.blueScore += points;
+  }
+
+  io.emit('battle:score', {
+    battleId,
+    redScore: battle.redScore,
+    blueScore: battle.blueScore
+  });
+});
   socket.on('live:list', () => socket.emit('live:list', Array.from(liveRooms.values()).map(({id,host,startedAt,viewers}) => ({id,host,startedAt,viewers:viewers.size}))));
   socket.on('live:start', () => {
     const existing = Array.from(liveRooms.values()).find(r => r.hostId === socket.user.id);
