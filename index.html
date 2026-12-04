@@ -5,77 +5,239 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#090d1d">
 <link rel="manifest" href="/manifest.json">
-<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="icon" type="image/png" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <title>SOCIAL LIVE TRA LA LA</title>
 <link rel="stylesheet" href="/style.css">
+<style>
+.live-points {
+  position: absolute;
+  top: 48px;
+  left: 12px;
+  z-index: 10;
+  padding: 9px 14px;
+  border-radius: 20px;
+  background: rgba(10, 15, 35, .88);
+  color: #fff;
+  font-weight: 800;
+  font-size: 15px;
+  border: 1px solid rgba(255,255,255,.25);
+  box-shadow: 0 3px 12px rgba(0,0,0,.3);
+}
+.video-wrap {
+  position: relative;
+}
+</style>
 </head>
 <body>
 <div class="shell">
-<header><div class="brand"><div class="logo">
- <img src="/icon-192.png" alt="ChatLive"
-     style="width:100%;height:100%;object-fit:contain;border-radius:12px;display:block;">
-</div/div><div><b>SOCIAL LIVE</b><small>TRA LA LA</small></div></div><div id="userBadge" class="user-badge hidden"></div></header>
+
+<header>
+  <div class="brand">
+    <div class="logo">
+      <img src="/icon-192.png" alt="ChatLive"
+      style="width:100%;height:100%;object-fit:contain;border-radius:12px;display:block;">
+    </div>
+    <div><b>SOCIAL LIVE</b><small>TRA LA LA</small></div>
+  </div>
+  <div id="userBadge" class="user-badge hidden"></div>
+</header>
+
 <main>
-<section id="authView" class="auth-layout"><div class="hero"><span class="eyebrow">LIVE • CHAT • CONNECT</span><h1>Intră în<br><em>lumea LIVE.</em></h1><p>Conectează-te cu oameni, pornește transmisii și discută în timp real.</p><div class="pills"><span>● LIVE video</span><span>✦ Chat instant</span><span>♥ Comunitate</span></div></div>
-<div class="auth-card"><div class="tabs"><button class="tab active" data-tab="login">Autentificare</button><button class="tab" data-tab="register">Cont nou</button></div><form id="authForm"><label>Nume de utilizator<input id="username" autocomplete="username" required minlength="3" placeholder="ex. alex_live"></label><label>Parolă<input id="password" type="password" autocomplete="current-password" required minlength="6" placeholder="Minimum 6 caractere"></label><button class="primary wide" id="authSubmit">Intră în cont <span>→</span></button><p id="authError" class="error"></p></form><small class="muted">Conturile sunt salvate pe serverul pe care îl pornești.</small></div></section>
-<section id="appView" class="hidden"><div class="welcome"><div><span class="eyebrow">BINE AI VENIT</span><h2>Descoperă transmisiile</h2><p class="muted">Intră într-un LIVE sau pornește camera ta.</p></div><button id="logout" class="ghost">Ieșire</button></div>
-<div class="dashboard"><div class="panel start-panel"><div class="live-icon">▶</div><h3>Este rândul tău!</h3><p>Pornește camera și intră LIVE cu comunitatea.</p><button id="startLive" class="primary wide">＋ Pornește LIVE</button><p id="cameraStatus" class="muted tiny">Camera va cere permisiunea browserului.</p></div><div class="panel"><div class="panel-head"><h3>LIVE acum</h3><span class="live-dot">● LIVE</span></div><div id="liveList" class="live-list"><div class="empty">Se încarcă transmisiile...</div></div></div></div>
-<div id="battlePanel" class="panel battle-panel hidden">
-  <div class="panel-head">
-    <h3>⚔️ DUEL LIVE</h3>
-    <span id="battleTimer">02:00</span>
-  </div>
 
-  <div class="battle-score">
-    <div class="battle-team red-team">
-      <h3 id="redHost">🔴 Echipa roșie</h3>
-      <strong id="redScore">0</strong>
-    </div>
-
-    <div class="battle-team blue-team">
-      <h3 id="blueHost">🔵 Echipa albastră</h3>
-      <strong id="blueScore">0</strong>
+<section id="authView" class="auth-layout">
+  <div class="hero">
+    <span class="eyebrow">LIVE • CHAT • CONNECT</span>
+    <h1>Intră în<br><em>lumea LIVE.</em></h1>
+    <p>Conectează-te cu oameni, pornește transmisii și discută în timp real.</p>
+    <div class="pills">
+      <span>● LIVE video</span>
+      <span>✦ Chat instant</span>
+      <span>♥ Comunitate</span>
     </div>
   </div>
 
-  <div id="battleInviteArea">
-    <select id="battleTarget">
-      <option value="">Alege un LIVE pentru duel</option>
-    </select>
-    <button id="battleInvite" class="primary wide">
-      Invită la duel
-    </button>
+  <div class="auth-card">
+    <div class="tabs">
+      <button class="tab active" data-tab="login">Autentificare</button>
+      <button class="tab" data-tab="register">Cont nou</button>
+    </div>
+    <form id="authForm">
+      <label>Nume de utilizator
+        <input id="username" autocomplete="username" required minlength="3" placeholder="ex. alex_live">
+      </label>
+      <label>Parolă
+        <input id="password" type="password" autocomplete="current-password" required minlength="6" placeholder="Minimum 6 caractere">
+      </label>
+      <button class="primary wide" id="authSubmit">Intră în cont <span>→</span></button>
+      <p id="authError" class="error"></p>
+    </form>
+    <small class="muted">Conturile sunt salvate pe serverul pe care îl pornești.</small>
+  </div>
+</section>
+
+<section id="appView" class="hidden">
+
+  <div class="welcome">
+    <div>
+      <span class="eyebrow">BINE AI VENIT</span>
+      <h2>Descoperă transmisiile</h2>
+      <p class="muted">Intră într-un LIVE sau pornește camera ta.</p>
+    </div>
+    <button id="logout" class="ghost">Ieșire</button>
   </div>
 
-  <div id="battleAcceptArea" class="hidden">
-    <p id="battleInvitationText"></p>
-    <button id="battleAccept" class="primary wide">
-      Acceptă duelul
-    </button>
+  <div class="dashboard">
+    <div class="panel start-panel">
+      <div class="live-icon">▶</div>
+      <h3>Este rândul tău!</h3>
+      <p>Pornește camera și intră LIVE cu comunitatea.</p>
+      <button id="startLive" class="primary wide">＋ Pornește LIVE</button>
+      <p id="cameraStatus" class="muted tiny">Camera va cere permisiunea browserului.</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h3>LIVE acum</h3>
+        <span class="live-dot">● LIVE</span>
+      </div>
+      <div id="liveList" class="live-list">
+        <div class="empty">Se încarcă transmisiile...</div>
+      </div>
+    </div>
   </div>
 
-  <div class="battle-gifts">
-    <button data-gift="rose" data-team="red">🌹 10</button>
-    <button data-gift="heart" data-team="red">❤️ 20</button>
-    <button data-gift="diamond" data-team="blue">💎 50</button>
-    <button data-gift="crown" data-team="blue">👑 100</button>
+  <div id="battlePanel" class="panel battle-panel hidden">
+    <div class="panel-head">
+      <h3>⚔️ DUEL LIVE</h3>
+      <span id="battleTimer">02:00</span>
+    </div>
+
+    <div class="battle-score">
+      <div class="battle-team red-team">
+        <h3 id="redHost">🔴 Echipa roșie</h3>
+        <strong id="redScore">0</strong>
+      </div>
+      <div class="battle-team blue-team">
+        <h3 id="blueHost">🔵 Echipa albastră</h3>
+        <strong id="blueScore">0</strong>
+      </div>
+    </div>
+
+    <div id="battleInviteArea">
+      <select id="battleTarget">
+        <option value="">Alege un LIVE pentru duel</option>
+      </select>
+      <button id="battleInvite" class="primary wide">Invită la duel</button>
+    </div>
+
+    <div id="battleAcceptArea" class="hidden">
+      <p id="battleInvitationText"></p>
+      <button id="battleAccept" class="primary wide">Acceptă duelul</button>
+    </div>
+
+    <div class="battle-gifts">
+      <button data-gift="rose" data-team="red">🌹 10</button>
+      <button data-gift="heart" data-team="red">❤️ 20</button>
+      <button data-gift="diamond" data-team="blue">💎 50</button>
+      <button data-gift="crown" data-team="blue">👑 100</button>
+    </div>
+
+    <h3 id="battleResult"></h3>
   </div>
 
-  <h3 id="battleResult"></h3>
-</div> id="studio" class="studio hidden"><div class="panel-head"><div><span class="eyebrow">STUDIO LIVE</span><h3 id="studioTitle">Transmisia ta</h3></div><button id="stopLive" class="danger">Oprește LIVE</button></div><div class="studio-grid"><div class="video-wrap"><video id="localVideo" autoplay muted playsinline></video> <div id="guestVideos" class="guest-videos"></div>
-<div id="guestRequests" class="guest-requests"></div><div class="camera-message" id="cameraMessage">Camera se pregătește…</div><div id="overlayText" class="overlay-text"></div><span class="onair">● LIVE</span></div><div class="chat panel"><h3>Chat LIVE</h3><div id="messages" class="messages"></div><form id="chatForm"><input id="chatInput" maxlength="300" placeholder="Scrie un mesaj..." autocomplete="off"><button class="primary">➤</button></form><label class="overlay-control">Text pe cameră<input id="overlayInput" maxlength="80" placeholder="Mesaj afișat peste video"></label></div></div></div>
-<div id="viewer" class="studio hidden"><div id="viewerMessage" class="camera-message">Se conectează la transmisie…</div><div class="normal-gifts"><button type="button" id="requestJoinLive" class="primary wide">
-  📹 Cere să intri în LIVE
-</button>
-  <button type="button" data-live-gift="rose">🌹 Trandafir 10</button>
-  <button type="button" data-live-gift="heart">❤️ Inimă 20</button>
-  <button type="button" data-live-gift="diamond">💎 Diamant 50</button>
-  <button type="button" data-live-gift="crown">👑 Coroană 100</button>
-</div><div class="panel-head"><div><span class="eyebrow">TRANSMISIE ÎN DIRECT</span><h3 id="viewerTitle">LIVE</h3></div><button id="leaveViewer" class="ghost">Înapoi</button></div><div class="studio-grid"><div class="video-wrap"><video id="remoteVideo" autoplay playsinline></video><div id="viewerMessage" class="camera-message">Se conectează la transmisie…</div></div><div class="chat panel"><h3>Chat LIVE</h3><div id="viewerMessages" class="messages"></div><form id="viewerChatForm"><input id="viewerChatInput" maxlength="300" placeholder="Scrie un mesaj..." autocomplete="off"><button class="primary">➤</button></form></div></div></div>
+  <!-- STUDIO GAZDA -->
+  <div id="studio" class="studio hidden">
+    <div class="panel-head">
+      <div>
+        <span class="eyebrow">STUDIO LIVE</span>
+        <h3 id="studioTitle">Transmisia ta</h3>
+      </div>
+      <button id="stopLive" class="danger">Oprește LIVE</button>
+    </div>
+
+    <div class="studio-grid">
+      <div class="video-wrap">
+        <video id="localVideo" autoplay muted playsinline></video>
+
+        <div id="livePoints" class="live-points">
+          ⭐ Puncte LIVE: <span id="livePointsTotal">0</span>
+        </div>
+
+        <div id="guestVideos" class="guest-videos"></div>
+        <div id="guestRequests" class="guest-requests"></div>
+        <div class="camera-message" id="cameraMessage">Camera se pregătește…</div>
+        <div id="overlayText" class="overlay-text"></div>
+        <span class="onair">● LIVE</span>
+      </div>
+
+      <div class="chat panel">
+        <h3>Chat LIVE</h3>
+        <div id="messages" class="messages"></div>
+        <form id="chatForm">
+          <input id="chatInput" maxlength="300" placeholder="Scrie un mesaj..." autocomplete="off">
+          <button class="primary">➤</button>
+        </form>
+        <label class="overlay-control">
+          Text pe cameră
+          <input id="overlayInput" maxlength="80" placeholder="Mesaj afișat peste video">
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- SPECTATOR -->
+  <div id="viewer" class="studio hidden">
+    <div class="panel-head">
+      <div>
+        <span class="eyebrow">TRANSMISIE ÎN DIRECT</span>
+        <h3 id="viewerTitle">LIVE</h3>
+      </div>
+      <button id="leaveViewer" class="ghost">Înapoi</button>
+    </div>
+
+    <div class="normal-gifts">
+      <button type="button" id="requestJoinLive" class="primary wide">
+        📹 Cere să intri în LIVE
+      </button>
+      <button type="button" data-live-gift="rose">🌹 Trandafir 10</button>
+      <button type="button" data-live-gift="heart">❤️ Inimă 20</button>
+      <button type="button" data-live-gift="diamond">💎 Diamant 50</button>
+      <button type="button" data-live-gift="crown">👑 Coroană 100</button>
+    </div>
+
+    <div class="studio-grid">
+      <div class="video-wrap">
+        <video id="remoteVideo" autoplay playsinline></video>
+
+        <div id="viewerLivePoints" class="live-points">
+          ⭐ Puncte LIVE: <span id="viewerLivePointsTotal">0</span>
+        </div>
+
+        <div id="viewerMessage" class="camera-message">Se conectează la transmisie…</div>
+      </div>
+
+      <div class="chat panel">
+        <h3>Chat LIVE</h3>
+        <div id="viewerMessages" class="messages"></div>
+        <form id="viewerChatForm">
+          <input id="viewerChatInput" maxlength="300" placeholder="Scrie un mesaj..." autocomplete="off">
+          <button class="primary">➤</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
 </section>
 </main>
-<footer>© 2026 SOCIAL LIVE TRA LA LA <span>Conectează-te. Exprimă-te. Fii LIVE.</span></footer>
+
+<footer>
+  © 2026 SOCIAL LIVE TRA LA LA
+  <span>Conectează-te. Exprimă-te. Fii LIVE.</span>
+</footer>
+
 </div>
+
 <script src="/socket.io/socket.io.js"></script>
 <script src="/app.js"></script>
 <script>
@@ -87,11 +249,4 @@ if ('serviceWorker' in navigator) {
 </script>
 </body>
 </html>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#090d1d">
-<link rel="manifest" href="/manifest.json">
-<link rel="icon" type="image/png" href="/icon-192.png">
-<link rel="icon" type="image/png" href="/icon-192.png">
-<link rel="apple-touch-icon" href="/icon-192.png">
 
