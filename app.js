@@ -16,18 +16,6 @@ function connectSocket(){socket=io({auth:{token}});socket.on('live:gift', g => {
     roomId: g.roomId,
     system: true,
     text: `🎁 @${g.username} a trimis ${g.label} (+${g.points} puncte)`
-  };
-
-  if (g.roomId === currentLive) {
-    appendMessage($('#messages'), msg);
-  }
-
-  if (g.roomId === viewerRoom) {
-    appendMessage($('#viewerMessages'), msg);
-  }
-});socket.on('connect',()=>socket.emit('live:list'));socket.on('live:list',renderLives);socket.on('live:changed',()=>socket.emit('live:list'));socket.on('app:error',msg=>alert(msg));socket.on('chat:message',m=>{if(m.roomId===currentLive)appendMessage($('#messages'),m);if(m.roomId===viewerRoom)appendMessage($('#viewerMessages'),m);});
-socket.on('live:started',({id})=>{currentLive=id;$('#studio').classList.remove('hidden');$('#studioTitle').textContent='Transmisia ta';$('#messages').innerHTML='';});
-socket.on('rtc:viewer',async({viewerId})=>{if(!localStream)return;const pc=makePeer(viewerId,false);localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));const offer=await pc.createOffer();await pc.setLocalDescription(offer);socket.emit('rtc:offer',{to:viewerId,offer});});
 socket.on('rtc:offer', async ({from, offer}) => {
   if (!viewerRoom || !localStream) return;
 
@@ -51,6 +39,61 @@ socket.on('rtc:answer',async({from,answer})=>{const pc=peers.get(from)||viewerPe
 socket.on('rtc:ice',async({from,candidate})=>{const pc=peers.get(from)||viewerPeers.get(from);if(pc&&candidate)try{await pc.addIceCandidate(candidate);}catch(e){console.warn(e);}});
 socket.on('live:joined',d=>{$('#viewerTitle').textContent='LIVE cu '+d.host;$('#viewer').classList.remove('hidden');$('#viewerMessages').innerHTML='';});
 socket.on('live:ended',()=>{if(viewerRoom)leaveViewer();if(currentLive)stopLocalUI();});
+}function makePeer(id,isViewer){
+  const pc=new RTCPeerConnection({
+    iceServers:[{urls:'stun:stun.l.google.com:19302'}]
+  });
+
+  (isViewer?viewerPeers:peers).set(id,pc);
+
+  let guestVideo=null;
+  let guestBox=null;
+
+  if(!isViewer){
+    guestBox=document.createElement('div');
+    guestBox.style.cssText='margin:10px;padding:10px;background:#172342;border-radius:12px;';
+
+    const label=document.createElement('div');
+    label.textContent='🎥 Participant LIVE';
+    label.style.cssText='color:white;margin-bottom:8px;font-weight:bold;';
+
+    guestVideo=document.createElement('video');
+    guestVideo.autoplay=true;
+    guestVideo.playsInline=true;
+    guestVideo.style.cssText='width:100%;max-width:400px;border-radius:10px;background:#000;';
+
+    guestBox.append(label,guestVideo);
+    $('#studio').appendChild(guestBox);
+  }
+
+  pc.onicecandidate=e=>{
+    if(e.candidate){
+      socket.emit('rtc:ice',{to:id,candidate:e.candidate});
+    }
+  };
+
+  pc.ontrack=e=>{
+    const stream=e.streams[0]||new MediaStream([e.track]);
+
+    if(isViewer){
+      $('#remoteVideo').srcObject=stream;
+      $('#viewerMessage').classList.add('hidden');
+    }else if(guestVideo){
+      guestVideo.srcObject=stream;
+    }
+  };
+
+  pc.onconnectionstatechange=()=>{
+    if(['failed','closed','disconnected'].includes(pc.connectionState)){
+      pc.close();
+      peers.delete(id);
+      viewerPeers.delete(id);
+
+      if(guestBox)guestBox.remove();
+    }
+  };
+
+  return pc;
 }
 function renderLives(lives){const el=$('#liveList');if(!lives.length){el.innerHTML='<div class="empty">Nu este nimeni LIVE acum. Fii primul!</div>';return;}el.innerHTML='';lives.forEach(l=>{const item=document.createElement('div');item.className='live-item';const info=document.createElement('div');const b=document.createElement('b');b.textContent='● '+l.host;const sm=document.createElement('small');sm.textContent=l.viewers+' spectatori';info.append(b,sm);const btn=document.createElement('button');btn.className='join';btn.textContent='Urmărește';btn.onclick=()=>joinLive(l.id);item.append(info,btn);el.append(item);});}
 function appendMessage(container,m){const div=document.createElement('div');div.className='message'+(m.system?' system':'');if(m.system)div.textContent=m.text;else{const b=document.createElement('b');b.textContent=m.username+':';const span=document.createElement('span');span.textContent=m.text;div.append(b,span);}container.append(div);container.scrollTop=container.scrollHeight;}
