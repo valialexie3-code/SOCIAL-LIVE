@@ -1,4 +1,4 @@
-const $ = s => document.querySelector(s);
+seconst $ = s => document.querySelector(s);
 let token = localStorage.getItem('stll_token') || '';
 let me = null, mode = 'login', socket = null, localStream = null, currentLive = null, viewerRoom = null;
 const peers = new Map(), viewerPeers = new Map();
@@ -60,7 +60,27 @@ $('#stopLive').onclick=()=>{if(currentLive)socket.emit('live:stop',{roomId:curre
 function stopLocalUI(){if(localStream)localStream.getTracks().forEach(t=>t.stop());localStream=null;peers.forEach(p=>p.close());peers.clear();currentLive=null;$('#localVideo').srcObject=null;$('#studio').classList.add('hidden');$('#cameraMessage').classList.remove('hidden');$('#cameraStatus').textContent='Transmisia s-a oprit.';}
 $('#overlayInput').addEventListener('input',e=>$('#overlayText').textContent=e.target.value);
 $('#chatForm').onsubmit=e=>{e.preventDefault();const text=$('#chatInput').value.trim();if(text&&currentLive){socket.emit('chat:send',{roomId:currentLive,text});$('#chatInput').value='';}};
-async function joinLive(id){viewerRoom=id;$('#viewer').classList.remove('hidden');$('#viewerMessage').classList.remove('hidden');$('#remoteVideo').srcObject=null;$('#viewerMessages').innerHTML='';socket.emit('live:join',{roomId:id});}
+async function joinLive(id){
+  try{
+    viewerRoom=id;
+    $('#viewer').classList.remove('hidden');
+    $('#viewerMessage').classList.remove('hidden');
+    $('#remoteVideo').srcObject=null;
+    $('#viewerMessages').innerHTML='';
+
+    if(!localStream){
+      localStream=await navigator.mediaDevices.getUserMedia({
+        video:true,
+        audio:true
+      });
+    }
+
+    socket.emit('live:join',{roomId:id});
+
+  }catch(e){
+    alert('Nu pot activa camera sau microfonul: '+e.message);
+  }
+}
 function leaveViewer(){viewerPeers.forEach(p=>p.close());viewerPeers.clear();viewerRoom=null;$('#viewer').classList.add('hidden');$('#remoteVideo').srcObject=null;}
 $('#leaveViewer').onclick=leaveViewer;
 $('#viewerChatForm').onsubmit=e=>{e.preventDefault();const text=$('#viewerChatInput').value.trim();if(text&&viewerRoom){socket.emit('chat:send',{roomId:viewerRoom,text});$('#viewerChatInput').value='';}};
