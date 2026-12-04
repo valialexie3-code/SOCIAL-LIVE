@@ -83,6 +83,53 @@ io.use((socket,next) => {
   } catch { next(new Error('Autentificare necesară')); }
 });
 io.on('connection', socket => {
+  socket.on('battle:invite', ({ targetLiveId }) => {
+  const myLive = Array.from(liveRooms.values())
+    .find(r => r.hostId === socket.user.id);
+
+  const targetLive = liveRooms.get(targetLiveId);
+
+  if (!myLive || !targetLive) {
+    return socket.emit('app:error', 'LIVE-ul nu este disponibil.');
+  }
+
+  if (myLive.hostId === targetLive.hostId) {
+    return socket.emit('app:error', 'Nu poți să te inviți singur.');
+  }
+
+  if (myLive.battleId || targetLive.battleId) {
+    return socket.emit('app:error', 'Un LIVE este deja într-un duel.');
+  }
+
+  const battleId = require('crypto').randomUUID();
+
+  const battle = {
+    id: battleId,
+    redLiveId: myLive.id,
+    blueLiveId: targetLive.id,
+    redHost: myLive.host,
+    blueHost: targetLive.host,
+    redScore: 0,
+    blueScore: 0,
+    status: 'pending'
+  };
+
+  battles.set(battleId, battle);
+
+  targetLive.battleId = battleId;
+  myLive.battleId = battleId;
+
+  io.to(targetLive.hostSocket).emit('battle:invitation', {
+    battleId,
+    inviter: myLive.host,
+    liveId: myLive.id
+  });
+
+  socket.emit('battle:invited', {
+    battleId,
+    target: targetLive.host
+  });
+});
   socket.on('live:list', () => socket.emit('live:list', Array.from(liveRooms.values()).map(({id,host,startedAt,viewers}) => ({id,host,startedAt,viewers:viewers.size}))));
   socket.on('live:start', () => {
     const existing = Array.from(liveRooms.values()).find(r => r.hostId === socket.user.id);
