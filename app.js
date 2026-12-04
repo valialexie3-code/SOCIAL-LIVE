@@ -46,4 +46,21 @@ async function joinLive(id){viewerRoom=id;$('#viewer').classList.remove('hidden'
 function leaveViewer(){viewerPeers.forEach(p=>p.close());viewerPeers.clear();viewerRoom=null;$('#viewer').classList.add('hidden');$('#remoteVideo').srcObject=null;}
 $('#leaveViewer').onclick=leaveViewer;
 $('#viewerChatForm').onsubmit=e=>{e.preventDefault();const text=$('#viewerChatInput').value.trim();if(text&&viewerRoom){socket.emit('chat:send',{roomId:viewerRoom,text});$('#viewerChatInput').value='';}};
-if(token)enterApp();
+if(token)enterApp();document.querySelectorAll('[data-live-gift]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (!socket || !socket.connected) {
+      alert('Nu ești conectat la server.');
+      return;
+    }
+
+    if (!viewerRoom) {
+      alert('Intră într-un LIVE pentru a trimite cadouri.');
+      return;
+    }
+
+    socket.emit('live:gift', {
+      roomId: viewerRoom,
+      gift: btn.dataset.liveGift
+    });
+  });
+});
