@@ -1,3 +1,4 @@
+
 'use strict';
 
 const $ = selector => document.querySelector(selector);
@@ -15,6 +16,27 @@ const viewerPeers = new Map();
 
 const authView = $('#authView');
 const appView = $('#appView');
+
+// PUNCTE LIVE
+
+function updateLivePoints(total) {
+  const points = Math.max(0, Number(total) || 0);
+
+  const hostCounter = $('#livePointsTotal');
+  const viewerCounter = $('#viewerLivePointsTotal');
+
+  if (hostCounter) {
+    hostCounter.textContent = points.toLocaleString('ro-RO');
+  }
+
+  if (viewerCounter) {
+    viewerCounter.textContent = points.toLocaleString('ro-RO');
+  }
+}
+
+function resetLivePoints() {
+  updateLivePoints(0);
+}
 
 function api(url, options = {}) {
   return fetch(url, {
@@ -155,6 +177,19 @@ function connectSocket() {
     }
   });
 
+  // PRIMIRE PUNCTE LIVE
+
+  socket.on('live:points', data => {
+    if (!data) return;
+
+    if (
+      data.roomId === currentLive ||
+      data.roomId === viewerRoom
+    ) {
+      updateLivePoints(data.totalPoints);
+    }
+  });
+
   // MESAJ CHAT
 
   socket.on('chat:message', message => {
@@ -190,6 +225,8 @@ function connectSocket() {
 
   socket.on('live:started', data => {
     currentLive = data.id;
+
+    resetLivePoints();
 
     $('#studio').classList.remove('hidden');
     $('#cameraMessage').classList.add('hidden');
@@ -279,6 +316,8 @@ function connectSocket() {
   socket.on('live:joined', data => {
     $('#viewerTitle').textContent = 'LIVE cu ' + data.host;
     $('#viewer').classList.remove('hidden');
+
+    updateLivePoints(data.totalPoints || 0);
   });
 
   socket.on('live:ended', () => {
@@ -289,6 +328,8 @@ function connectSocket() {
     if (currentLive) {
       stopLocalUI(false);
     }
+
+    resetLivePoints();
 
     alert('Transmisia LIVE s-a încheiat.');
   });
@@ -444,6 +485,8 @@ function renderLives(lives) {
 // AFIȘARE MESAJ
 
 function appendMessage(container, message) {
+  if (!container) return;
+
   const div = document.createElement('div');
 
   div.className = 'message' + (message.system ? ' system' : '');
@@ -493,6 +536,8 @@ $('#startLive').addEventListener('click', async () => {
 
     $('#cameraMessage').classList.add('hidden');
 
+    resetLivePoints();
+
     socket.emit('live:start');
   } catch (error) {
     $('#cameraStatus').textContent = error.message;
@@ -531,6 +576,8 @@ function stopLocalUI(notifyServer = true) {
   stopCamera();
 
   currentLive = null;
+
+  resetLivePoints();
 
   $('#studio').classList.add('hidden');
   $('#cameraStatus').textContent = 'Transmisia s-a oprit.';
@@ -578,6 +625,8 @@ async function joinLive(id) {
 
   viewerRoom = id;
 
+  resetLivePoints();
+
   $('#viewer').classList.remove('hidden');
   $('#viewerMessage').classList.remove('hidden');
   $('#viewerMessage').textContent = 'Se conectează la transmisie…';
@@ -603,6 +652,8 @@ function leaveViewer(notifyServer = true) {
   viewerPeers.clear();
 
   viewerRoom = null;
+
+  resetLivePoints();
 
   $('#viewer').classList.add('hidden');
   $('#remoteVideo').srcObject = null;
@@ -630,7 +681,7 @@ $('#viewerChatForm').addEventListener('submit', event => {
   }
 });
 
-// BUTOANE CADOURI, DACĂ EXISTĂ ÎN PAGINĂ
+// BUTOANE CADOURI
 
 document.querySelectorAll('[data-live-gift]').forEach(button => {
   button.addEventListener('click', () => {
@@ -691,4 +742,4 @@ $('#logout').addEventListener('click', logout);
 
 if (token) {
   enterApp();
-}
+    }
