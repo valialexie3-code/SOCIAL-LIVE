@@ -130,6 +130,48 @@ io.on('connection', socket => {
     target: targetLive.host
   });
 });
+  socket.on('battle:accept', ({ battleId }) => {
+  const battle = battles.get(battleId);
+  if (!battle || battle.status !== 'pending') return;
+
+  const myLive = liveRooms.get(battle.blueLiveId);
+
+  if (!myLive || myLive.hostId !== socket.user.id) {
+    return socket.emit('app:error', 'Nu poți accepta acest duel.');
+  }
+
+  battle.status = 'active';
+  battle.startedAt = Date.now();
+  battle.endsAt = battle.startedAt + 120000;
+
+  io.emit('battle:started', {
+    battleId,
+    redHost: battle.redHost,
+    blueHost: battle.blueHost,
+    redScore: battle.redScore,
+    blueScore: battle.blueScore,
+    startedAt: battle.startedAt,
+    endsAt: battle.endsAt
+  });
+
+  battle.timer = setTimeout(() => {
+    battle.status = 'finished';
+
+    const winner =
+      battle.redScore > battle.blueScore ? battle.redHost :
+      battle.blueScore > battle.redScore ? battle.blueHost :
+      'Egalitate';
+
+    io.emit('battle:ended', {
+      battleId,
+      winner,
+      redScore: battle.redScore,
+      blueScore: battle.blueScore
+    });
+
+    battles.delete(battleId);
+  }, 120000);
+});
   socket.on('live:list', () => socket.emit('live:list', Array.from(liveRooms.values()).map(({id,host,startedAt,viewers}) => ({id,host,startedAt,viewers:viewers.size}))));
   socket.on('live:start', () => {
     const existing = Array.from(liveRooms.values()).find(r => r.hostId === socket.user.id);
