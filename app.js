@@ -1,5 +1,6 @@
+'use strict';
 
-const $ = s => document.querySelector(s);
+const $ = selector => document.querySelector(selector);
 
 let token = localStorage.getItem('stll_token') || '';
 let me = null;
@@ -15,22 +16,21 @@ const viewerPeers = new Map();
 const authView = $('#authView');
 const appView = $('#appView');
 
-function api(url, opts = {}) {
+function api(url, options = {}) {
   return fetch(url, {
-    ...opts,
+    ...options,
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(opts.headers || {})
+      ...(options.headers || {})
     }
   }).then(async response => {
-    let data = {};
-    try {
-      data = await response.json();
-    } catch {}
+    const data = await response.json().catch(() => ({}));
+
     if (!response.ok) {
-      throw Error(data.error || 'A apărut o eroare.');
+      throw new Error(data.error || 'A apărut o eroare.');
     }
+
     return data;
   });
 }
@@ -39,16 +39,17 @@ function showError(message) {
   $('#authError').textContent = message || '';
 }
 
-function setMode(nextMode) {
-  mode = nextMode;
+function setMode(newMode) {
+  mode = newMode;
 
   document.querySelectorAll('.tab').forEach(button => {
     button.classList.toggle('active', button.dataset.tab === mode);
   });
 
-  $('#authSubmit').innerHTML = mode === 'login'
-    ? 'Intră în cont <span>→</span>'
-    : 'Creează cont <span>→</span>';
+  $('#authSubmit').innerHTML =
+    mode === 'login'
+      ? 'Intră în cont <span>→</span>'
+      : 'Creează cont <span>→</span>';
 
   $('#password').autocomplete =
     mode === 'login' ? 'current-password' : 'new-password';
@@ -57,11 +58,16 @@ function setMode(nextMode) {
 }
 
 document.querySelectorAll('.tab').forEach(button => {
-  button.addEventListener('click', () => setMode(button.dataset.tab));
+  button.addEventListener('click', () => {
+    setMode(button.dataset.tab);
+  });
 });
+
+// AUTENTIFICARE ȘI ÎNREGISTRARE
 
 $('#authForm').addEventListener('submit', async event => {
   event.preventDefault();
+
   showError('');
 
   const username = $('#username').value.trim();
@@ -77,8 +83,9 @@ $('#authForm').addEventListener('submit', async event => {
     );
 
     token = data.token;
-    localStorage.setItem('stll_token', token);
     me = data.user;
+
+    localStorage.setItem('stll_token', token);
 
     await enterApp();
   } catch (error) {
@@ -100,45 +107,38 @@ async function enterApp() {
 
     connectSocket();
   } catch (error) {
-    logout();
-    showError(error.message || 'Sesiunea a expirat. Autentifică-te din nou.');
+    token = '';
+    me = null;
+
+    localStorage.removeItem('stll_token');
+
+    authView.classList.remove('hidden');
+    appView.classList.add('hidden');
+
+    $('#userBadge').classList.add('hidden');
+
+    showError(error.message);
   }
 }
 
-function logout() {
-  if (viewerRoom) leaveViewer(false);
-  if (currentLive) stopLocalUI(false);
-
-  if (socket) {
-    socket.disconnect();
-    socket = null;
-  }
-
-  token = '';
-  me = null;
-
-  localStorage.removeItem('stll_token');
-
-  authView.classList.remove('hidden');
-  appView.classList.add('hidden');
-  $('#userBadge').classList.add('hidden');
-}
-
-$('#logout').onclick = logout;
+// CONECTARE SOCKET
 
 function connectSocket() {
-  if (socket) socket.disconnect();
+  if (socket) {
+    socket.disconnect();
+  }
 
-  socket = io({ auth: { token } });
+  socket = io({
+    auth: { token }
+  });
 
   socket.on('connect', () => {
     socket.emit('live:list');
   });
 
   socket.on('connect_error', error => {
-    console.error('Socket connection error:', error.message);
-    $('#cameraStatus').textContent =
-      'Conexiune server: ' + error.message;
+    console.error('Eroare conexiune:', error.message);
+    showError('Conexiunea la server a eșuat. Reîncarcă pagina.');
   });
 
   socket.on('live:list', renderLives);
@@ -147,25 +147,61 @@ function connectSocket() {
     socket.emit('live:list');
   });
 
-  socket.on('app:error', message => alert(message));
+  socket.on('app:error', message => {
+    alert(message);
 
-  socket.on('live:started', ({ id }) => {
-    currentLive = id;
-
-    $('#studio').classList.remove('hidden');
-    $('#studioTitle').textContent = 'Transmisia ta';
-    $('#cameraStatus').textContent =
-      'Ești LIVE. Așteaptă să intre participanții.';
-
-    socket.emit('live:list');
+    if (!currentLive && localStream) {
+      stopCamera();
+    }
   });
 
+  // MESAJ CHAT
+
+  socket.on('chat:message', message => {
+    if (message.roomId === currentLive) {
+      appendMessage($('#messages'), message);
+    }
+
+    if (message.roomId === viewerRoom) {
+      appendMessage($('#viewerMessages'), message);
+    }
+  });
+
+  // CADOURI
+
+  socket.on('live:gift', gift => {
+    const message = {
+      system: true,
+      text:
+        `🎁 @${gift.username} a trimis ${gift.label} ` +
+        `(+${gift.points} puncte)`
+    };
+
+    if (gift.roomId === currentLive) {
+      appendMessage($('#messages'), message);
+    }
+
+    if (gift.roomId === viewerRoom) {
+      appendMessage($('#viewerMessages'), message);
+    }
+  });
+
+  // LIVE PORNIT
+
+  socket.on('live:started', data => {
+    currentLive = data.id;
+
+    $('#studio').classList.remove('hidden');
+    $('#cameraMessage').classList.add('hidden');
+    $('#cameraStatus').textContent = 'Camera este activă.';
+  });
+
+  // SPECTATOR NOU: GAZDA TRIMITE VIDEO
+
   socket.on('rtc:viewer', async ({ viewerId }) => {
-    if (!localStream || !currentLive) return;
+    if (!currentLive || !localStream) return;
 
     try {
-      closePeer(peers, viewerId);
-
       const pc = makePeer(viewerId, false);
 
       localStream.getTracks().forEach(track => {
@@ -173,6 +209,7 @@ function connectSocket() {
       });
 
       const offer = await pc.createOffer();
+
       await pc.setLocalDescription(offer);
 
       socket.emit('rtc:offer', {
@@ -180,25 +217,24 @@ function connectSocket() {
         offer
       });
     } catch (error) {
-      console.error('Could not create offer:', error);
+      console.error('Eroare video gazdă:', error);
     }
   });
 
+  // SPECTATORUL PRIMEȘTE VIDEO
+
   socket.on('rtc:offer', async ({ from, offer }) => {
-    if (!viewerRoom || !localStream) return;
+    if (!viewerRoom) return;
 
     try {
-      closePeer(viewerPeers, from);
-
       const pc = makePeer(from, true);
-
-      localStream.getTracks().forEach(track => {
-        pc.addTrack(track, localStream);
-      });
 
       await pc.setRemoteDescription(offer);
 
+      await flushIce(pc);
+
       const answer = await pc.createAnswer();
+
       await pc.setLocalDescription(answer);
 
       socket.emit('rtc:answer', {
@@ -206,105 +242,114 @@ function connectSocket() {
         answer
       });
     } catch (error) {
-      console.error('Could not answer offer:', error);
-      alert('Conexiunea video nu s-a putut stabili. Încearcă din nou.');
+      console.error('Eroare video spectator:', error);
     }
   });
 
   socket.on('rtc:answer', async ({ from, answer }) => {
-    const pc = peers.get(from) || viewerPeers.get(from);
+    const pc = peers.get(from);
+
     if (!pc) return;
 
     try {
       await pc.setRemoteDescription(answer);
+      await flushIce(pc);
     } catch (error) {
-      console.warn('Could not set answer:', error);
+      console.error(error);
     }
   });
 
   socket.on('rtc:ice', async ({ from, candidate }) => {
     const pc = peers.get(from) || viewerPeers.get(from);
+
     if (!pc || !candidate) return;
 
     try {
-      await pc.addIceCandidate(candidate);
+      if (pc.remoteDescription) {
+        await pc.addIceCandidate(candidate);
+      } else {
+        pc.pendingIce = pc.pendingIce || [];
+        pc.pendingIce.push(candidate);
+      }
     } catch (error) {
-      console.warn('ICE candidate could not be added:', error);
+      console.warn('ICE:', error);
     }
   });
 
   socket.on('live:joined', data => {
     $('#viewerTitle').textContent = 'LIVE cu ' + data.host;
     $('#viewer').classList.remove('hidden');
-    $('#viewerMessages').innerHTML = '';
-    $('#viewerMessage').classList.remove('hidden');
   });
 
   socket.on('live:ended', () => {
-    if (viewerRoom) leaveViewer(false);
-    if (currentLive) stopLocalUI(false);
+    if (viewerRoom) {
+      leaveViewer(false);
+    }
 
-    socket.emit('live:list');
+    if (currentLive) {
+      stopLocalUI(false);
+    }
+
+    alert('Transmisia LIVE s-a încheiat.');
   });
 
-  socket.on('chat:message', message => {
-    if (currentLive && message.roomId === currentLive) {
-      appendMessage($('#messages'), message);
-    }
+  // DUELURI LIVE
 
-    if (viewerRoom && message.roomId === viewerRoom) {
-      appendMessage($('#viewerMessages'), message);
+  socket.on('battle:invitation', data => {
+    const accept = confirm(
+      '@' + data.inviter + ' te invită la un duel LIVE. Accepți?'
+    );
+
+    if (accept) {
+      socket.emit('battle:accept', {
+        battleId: data.battleId
+      });
     }
   });
 
-  socket.on('live:gift', gift => {
-    const message = {
-      roomId: gift.roomId,
-      system: true,
-      text: `🎁 @${gift.username} a trimis ${gift.label} (+${gift.points} puncte)`
-    };
+  socket.on('battle:invited', data => {
+    alert('Invitația la duel a fost trimisă către ' + data.target);
+  });
 
-    if (currentLive && gift.roomId === currentLive) {
-      appendMessage($('#messages'), message);
-    }
+  socket.on('battle:started', data => {
+    alert(
+      'Duelul a început: ' +
+      data.redHost + ' contra ' + data.blueHost
+    );
+  });
 
-    if (viewerRoom && gift.roomId === viewerRoom) {
-      appendMessage($('#viewerMessages'), message);
-    }
+  socket.on('battle:score', data => {
+    console.log('Scor duel:', data.redScore, data.blueScore);
+  });
+
+  socket.on('battle:ended', data => {
+    alert(
+      'Duel încheiat! Câștigător: ' + data.winner +
+      '\nScor: ' + data.redScore + ' - ' + data.blueScore
+    );
   });
 }
 
+// CONEXIUNE VIDEO
+
 function makePeer(id, isViewer) {
+  const map = isViewer ? viewerPeers : peers;
+
+  if (map.has(id)) {
+    map.get(id).close();
+    map.delete(id);
+  }
+
   const pc = new RTCPeerConnection({
     iceServers: [
-      { urls: 'stun:stun.l.google.com:19302' }
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' }
     ]
   });
 
-  (isViewer ? viewerPeers : peers).set(id, pc);
+  pc.pendingIce = [];
 
-  let guestVideo = null;
-  let guestBox = null;
-
-  if (!isViewer) {
-    guestBox = document.createElement('div');
-    guestBox.style.cssText =
-      'margin:10px;padding:10px;background:#172342;border-radius:12px;';
-
-    const label = document.createElement('div');
-    label.textContent = '🎥 Participant LIVE';
-    label.style.cssText =
-      'color:white;margin-bottom:8px;font-weight:bold;';
-
-    guestVideo = document.createElement('video');
-    guestVideo.autoplay = true;
-    guestVideo.playsInline = true;
-    guestVideo.style.cssText =
-      'width:100%;max-width:400px;border-radius:10px;background:#000;';
-
-    guestBox.append(label, guestVideo);
-    $('#studio').appendChild(guestBox);
-  }
+  map.set(id, pc);
 
   pc.onicecandidate = event => {
     if (event.candidate && socket) {
@@ -316,50 +361,47 @@ function makePeer(id, isViewer) {
   };
 
   pc.ontrack = event => {
-    const stream =
-      event.streams[0] || new MediaStream([event.track]);
-
     if (isViewer) {
-      const remoteVideo = $('#remoteVideo');
+      const video = $('#remoteVideo');
 
-      remoteVideo.srcObject = stream;
-      remoteVideo.muted = false;
+      video.srcObject =
+        event.streams[0] || new MediaStream([event.track]);
 
-      remoteVideo.play().catch(error => {
-        console.warn('Remote video play needs user action:', error);
-      });
+      video.play().catch(() => {});
 
       $('#viewerMessage').classList.add('hidden');
-    } else if (guestVideo) {
-      guestVideo.srcObject = stream;
-      guestVideo.muted = false;
-
-      guestVideo.play().catch(error => {
-        console.warn('Guest video play needs user action:', error);
-      });
     }
   };
 
   pc.onconnectionstatechange = () => {
-    if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) {
-      closePeer(isViewer ? viewerPeers : peers, id);
-
-      if (guestBox) guestBox.remove();
+    if (
+      ['failed', 'closed', 'disconnected'].includes(
+        pc.connectionState
+      )
+    ) {
+      pc.close();
+      map.delete(id);
     }
   };
 
   return pc;
 }
 
-function closePeer(peerMap, id) {
-  const pc = peerMap.get(id);
+async function flushIce(pc) {
+  if (!pc.pendingIce) return;
 
-  if (pc) {
-    pc.onconnectionstatechange = null;
-    pc.close();
-    peerMap.delete(id);
+  for (const candidate of pc.pendingIce) {
+    try {
+      await pc.addIceCandidate(candidate);
+    } catch (error) {
+      console.warn(error);
+    }
   }
+
+  pc.pendingIce = [];
 }
+
+// LISTA LIVE
 
 function renderLives(lives) {
   const element = $('#liveList');
@@ -389,13 +431,17 @@ function renderLives(lives) {
     const button = document.createElement('button');
     button.className = 'join';
     button.textContent = 'Urmărește';
+
     button.disabled = live.host === (me && me.username);
+
     button.onclick = () => joinLive(live.id);
 
     item.append(info, button);
     element.append(item);
   });
 }
+
+// AFIȘARE MESAJ
 
 function appendMessage(container, message) {
   const div = document.createElement('div');
@@ -418,14 +464,16 @@ function appendMessage(container, message) {
   container.scrollTop = container.scrollHeight;
 }
 
-$('#startLive').onclick = async () => {
+// PORNIRE LIVE
+
+$('#startLive').addEventListener('click', async () => {
   try {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw Error('Camera necesită HTTPS sau localhost.');
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error('Camera necesită HTTPS.');
     }
 
     if (!socket || !socket.connected) {
-      throw Error('Nu ești conectat la server. Reîncarcă pagina și autentifică-te.');
+      throw new Error('Nu ești conectat la server.');
     }
 
     if (currentLive) return;
@@ -440,56 +488,63 @@ $('#startLive').onclick = async () => {
 
     $('#localVideo').srcObject = localStream;
     $('#localVideo').muted = true;
+
     $('#localVideo').play().catch(() => {});
 
     $('#cameraMessage').classList.add('hidden');
 
     socket.emit('live:start');
-
-    $('#cameraStatus').textContent =
-      'Camera este activă. Se pornește LIVE…';
   } catch (error) {
     $('#cameraStatus').textContent = error.message;
     alert(error.message);
+    stopCamera();
   }
-};
+});
 
-$('#stopLive').onclick = () => {
-  if (currentLive && socket) {
-    socket.emit('live:stop', { roomId: currentLive });
-  }
-
-  stopLocalUI();
-};
-
-function stopLocalUI(notifyServer = true) {
-  if (notifyServer && currentLive && socket) {
-    socket.emit('live:stop', { roomId: currentLive });
-  }
-
-  peers.forEach(pc => pc.close());
-  peers.clear();
-
+function stopCamera() {
   if (localStream) {
     localStream.getTracks().forEach(track => track.stop());
   }
 
   localStream = null;
-  currentLive = null;
 
   $('#localVideo').srcObject = null;
-  $('#studio').classList.add('hidden');
   $('#cameraMessage').classList.remove('hidden');
-  $('#cameraStatus').textContent = 'Transmisia s-a oprit.';
-
-  if (socket) socket.emit('live:list');
 }
+
+// OPRIRE LIVE
+
+$('#stopLive').addEventListener('click', () => {
+  stopLocalUI(true);
+});
+
+function stopLocalUI(notifyServer = true) {
+  if (notifyServer && currentLive && socket) {
+    socket.emit('live:stop', {
+      roomId: currentLive
+    });
+  }
+
+  peers.forEach(pc => pc.close());
+  peers.clear();
+
+  stopCamera();
+
+  currentLive = null;
+
+  $('#studio').classList.add('hidden');
+  $('#cameraStatus').textContent = 'Transmisia s-a oprit.';
+}
+
+// TEXT PESTE VIDEO
 
 $('#overlayInput').addEventListener('input', event => {
   $('#overlayText').textContent = event.target.value;
 });
 
-$('#chatForm').onsubmit = event => {
+// CHAT GAZDĂ
+
+$('#chatForm').addEventListener('submit', event => {
   event.preventDefault();
 
   const text = $('#chatInput').value.trim();
@@ -502,63 +557,65 @@ $('#chatForm').onsubmit = event => {
 
     $('#chatInput').value = '';
   }
-};
+});
+
+// INTRARE ÎN LIVE
 
 async function joinLive(id) {
-  try {
-    if (!socket || !socket.connected) {
-      throw Error('Nu ești conectat la server.');
-    }
-
-    if (viewerRoom) leaveViewer();
-
-    viewerRoom = id;
-
-    $('#viewer').classList.remove('hidden');
-    $('#viewerMessage').classList.remove('hidden');
-    $('#remoteVideo').srcObject = null;
-    $('#remoteVideo').muted = false;
-    $('#viewerMessages').innerHTML = '';
-
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw Error('Camera necesită HTTPS sau localhost.');
-    }
-
-    localStream = await navigator.mediaDevices.getUserMedia({
-      video: true,
-      audio: true
-    });
-
-    socket.emit('live:join', { roomId: id });
-  } catch (error) {
-    alert('Nu pot activa camera sau microfonul: ' + error.message);
-
-    if (viewerRoom) leaveViewer();
+  if (!socket || !socket.connected) {
+    alert('Nu ești conectat la server.');
+    return;
   }
+
+  if (viewerRoom) {
+    leaveViewer();
+  }
+
+  if (currentLive) {
+    alert('Oprește mai întâi propriul LIVE.');
+    return;
+  }
+
+  viewerRoom = id;
+
+  $('#viewer').classList.remove('hidden');
+  $('#viewerMessage').classList.remove('hidden');
+  $('#viewerMessage').textContent = 'Se conectează la transmisie…';
+
+  $('#remoteVideo').srcObject = null;
+  $('#viewerMessages').innerHTML = '';
+
+  socket.emit('live:join', {
+    roomId: id
+  });
 }
 
+// IEȘIRE DIN LIVE
+
 function leaveViewer(notifyServer = true) {
+  if (notifyServer && viewerRoom && socket) {
+    socket.emit('live:leave', {
+      roomId: viewerRoom
+    });
+  }
+
   viewerPeers.forEach(pc => pc.close());
   viewerPeers.clear();
-
-  if (localStream && !currentLive) {
-    localStream.getTracks().forEach(track => track.stop());
-    localStream = null;
-  }
 
   viewerRoom = null;
 
   $('#viewer').classList.add('hidden');
   $('#remoteVideo').srcObject = null;
-
-  if (notifyServer && socket) {
-    socket.emit('live:list');
-  }
+  $('#viewerMessage').classList.remove('hidden');
 }
 
-$('#leaveViewer').onclick = () => leaveViewer();
+$('#leaveViewer').addEventListener('click', () => {
+  leaveViewer(true);
+});
 
-$('#viewerChatForm').onsubmit = event => {
+// CHAT SPECTATOR
+
+$('#viewerChatForm').addEventListener('submit', event => {
   event.preventDefault();
 
   const text = $('#viewerChatInput').value.trim();
@@ -571,7 +628,9 @@ $('#viewerChatForm').onsubmit = event => {
 
     $('#viewerChatInput').value = '';
   }
-};
+});
+
+// BUTOANE CADOURI, DACĂ EXISTĂ ÎN PAGINĂ
 
 document.querySelectorAll('[data-live-gift]').forEach(button => {
   button.addEventListener('click', () => {
@@ -592,4 +651,44 @@ document.querySelectorAll('[data-live-gift]').forEach(button => {
   });
 });
 
-if (token) enterApp();
+// DELOGARE
+
+function logout() {
+  if (currentLive) {
+    stopLocalUI(true);
+  }
+
+  if (viewerRoom) {
+    leaveViewer(true);
+  }
+
+  peers.forEach(pc => pc.close());
+  viewerPeers.forEach(pc => pc.close());
+
+  peers.clear();
+  viewerPeers.clear();
+
+  if (socket) {
+    socket.disconnect();
+    socket = null;
+  }
+
+  token = '';
+  me = null;
+
+  localStorage.removeItem('stll_token');
+
+  authView.classList.remove('hidden');
+  appView.classList.add('hidden');
+
+  $('#userBadge').classList.add('hidden');
+  showError('');
+}
+
+$('#logout').addEventListener('click', logout);
+
+// VERIFICARE SESIUNE EXISTENTĂ
+
+if (token) {
+  enterApp();
+}
