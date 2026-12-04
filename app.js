@@ -54,7 +54,6 @@ socket.on('live:ended',()=>{if(viewerRoom)leaveViewer();if(currentLive)stopLocal
 }
 function renderLives(lives){const el=$('#liveList');if(!lives.length){el.innerHTML='<div class="empty">Nu este nimeni LIVE acum. Fii primul!</div>';return;}el.innerHTML='';lives.forEach(l=>{const item=document.createElement('div');item.className='live-item';const info=document.createElement('div');const b=document.createElement('b');b.textContent='● '+l.host;const sm=document.createElement('small');sm.textContent=l.viewers+' spectatori';info.append(b,sm);const btn=document.createElement('button');btn.className='join';btn.textContent='Urmărește';btn.onclick=()=>joinLive(l.id);item.append(info,btn);el.append(item);});}
 function appendMessage(container,m){const div=document.createElement('div');div.className='message'+(m.system?' system':'');if(m.system)div.textContent=m.text;else{const b=document.createElement('b');b.textContent=m.username+':';const span=document.createElement('span');span.textContent=m.text;div.append(b,span);}container.append(div);container.scrollTop=container.scrollHeight;}
-function makePeer(id,isViewer){const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});(isViewer?viewerPeers:peers).set(id,pc);pc.onicecandidate=e=>{if(e.candidate)socket.emit('rtc:ice',{to:id,candidate:e.candidate});};if(isViewer)pc.ontrack=e=>{$('#remoteVideo').srcObject=e.streams[0];$('#viewerMessage').classList.add('hidden');};pc.onconnectionstatechange=()=>{if(['failed','closed','disconnected'].includes(pc.connectionState)){pc.close();peers.delete(id);viewerPeers.delete(id);}};return pc;}
 $('#startLive').onclick=async()=>{try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera necesită HTTPS sau localhost.');$('#cameraStatus').textContent='Se solicită accesul la cameră și microfon…';localStream=await navigator.mediaDevices.getUserMedia({video:true,audio:true});$('#localVideo').srcObject=localStream;$('#cameraMessage').classList.add('hidden');socket.emit('live:start');$('#cameraStatus').textContent='Camera este activă.';}catch(e){$('#cameraStatus').textContent=e.message;alert(e.message);}};
 $('#stopLive').onclick=()=>{if(currentLive)socket.emit('live:stop',{roomId:currentLive});stopLocalUI();};
 function stopLocalUI(){if(localStream)localStream.getTracks().forEach(t=>t.stop());localStream=null;peers.forEach(p=>p.close());peers.clear();currentLive=null;$('#localVideo').srcObject=null;$('#studio').classList.add('hidden');$('#cameraMessage').classList.remove('hidden');$('#cameraStatus').textContent='Transmisia s-a oprit.';}
@@ -67,7 +66,62 @@ async function joinLive(id){
     $('#viewerMessage').classList.remove('hidden');
     $('#remoteVideo').srcObject=null;
     $('#viewerMessages').innerHTML='';
+function makePeer(id,isViewer){
+  const pc=new RTCPeerConnection({
+    iceServers:[{urls:'stun:stun.l.google.com:19302'}]
+  });
 
+  (isViewer?viewerPeers:peers).set(id,pc);
+
+  let guestVideo=null;
+  let guestBox=null;
+
+  if(!isViewer){
+    guestBox=document.createElement('div');
+    guestBox.style.cssText='margin:10px;padding:10px;background:#172342;border-radius:12px;';
+
+    const label=document.createElement('div');
+    label.textContent='🎥 Participant LIVE';
+    label.style.cssText='color:white;margin-bottom:8px;font-weight:bold;';
+
+    guestVideo=document.createElement('video');
+    guestVideo.autoplay=true;
+    guestVideo.playsInline=true;
+    guestVideo.style.cssText='width:100%;max-width:400px;border-radius:10px;background:#000;';
+
+    guestBox.append(label,guestVideo);
+    $('#studio').appendChild(guestBox);
+  }
+
+  pc.onicecandidate=e=>{
+    if(e.candidate){
+      socket.emit('rtc:ice',{to:id,candidate:e.candidate});
+    }
+  };
+
+  pc.ontrack=e=>{
+    const stream=e.streams[0]||new MediaStream([e.track]);
+
+    if(isViewer){
+      $('#remoteVideo').srcObject=stream;
+      $('#viewerMessage').classList.add('hidden');
+    }else if(guestVideo){
+      guestVideo.srcObject=stream;
+    }
+  };
+
+  pc.onconnectionstatechange=()=>{
+    if(['failed','closed','disconnected'].includes(pc.connectionState)){
+      pc.close();
+      peers.delete(id);
+      viewerPeers.delete(id);
+
+      if(guestBox)guestBox.remove();
+    }
+  };
+
+  return pc;
+}
     if(!localStream){
       localStream=await navigator.mediaDevices.getUserMedia({
         video:true,
