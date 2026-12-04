@@ -224,7 +224,27 @@ io.on('connection', socket => {
   socket.on('rtc:offer', ({to,offer}) => io.to(to).emit('rtc:offer',{from:socket.id,offer}));
   socket.on('rtc:answer', ({to,answer}) => io.to(to).emit('rtc:answer',{from:socket.id,answer}));
   socket.on('rtc:ice', ({to,candidate}) => io.to(to).emit('rtc:ice',{from:socket.id,candidate}));
-  socket.on('chat:send', ({roomId,text}) => {
+ socket.on('live:gift', ({ roomId, gift } = {}) => {
+  const room = liveRooms.get(roomId);
+  if (!room || !socket.rooms.has(roomId)) return;
+
+  const gifts = {
+    rose: { label: '🌹 Trandafir', points: 10 },
+    heart: { label: '❤️ Inimă', points: 20 },
+    diamond: { label: '💎 Diamant', points: 50 },
+    crown: { label: '👑 Coroană', points: 100 }
+  };
+
+  const item = gifts[gift];
+  if (!item) return;
+
+  io.to(roomId).emit('live:gift', {
+    roomId,
+    username: socket.user.username,
+    label: item.label,
+    points: item.points
+  });
+});socket.on('chat:send', ({roomId,text}) => {
     const room=liveRooms.get(roomId); const message=String(text||'').trim().slice(0,300);
     if (!room || !message) return;
     io.to(roomId).emit('chat:message',{roomId,username:socket.user.username,text:message,at:new Date().toISOString()});
