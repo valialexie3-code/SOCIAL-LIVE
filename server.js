@@ -74,6 +74,7 @@ app.get('/api/me', auth, (req,res) => {
 app.get('/api/users', auth, (req,res) => res.json({users:db.users.map(publicUser)}));
 
 const liveRooms = new Map();
+const battles = new Map();
 io.use((socket,next) => {
   try {
     const token = socket.handshake.auth && socket.handshake.auth.token;
