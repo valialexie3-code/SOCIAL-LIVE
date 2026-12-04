@@ -227,7 +227,7 @@ io.on('connection', socket => {
  socket.on('live:gift',socket.on('live:gift', ({ roomId, gift } = {}) => {
   const room = liveRooms.get(roomId);
 
-  if (!room || !socket.rooms.has(roomId)) return;
+  if (!room || !socket.rooms.has(roomId)) return;points: 0,
 
   const gifts = {
     rose: { label: '🌹 Trandafir', points: 10 },
