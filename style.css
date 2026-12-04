@@ -713,3 +713,24 @@ footer {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+.normal-gifts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  justify-content: center;
+}
+
+.normal-gifts button {
+  background: #172342;
+  color: #fff;
+  border: 1px solid #394d78;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.normal-gifts button:active {
+  transform: scale(0.95);
+}
