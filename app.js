@@ -28,7 +28,25 @@ function connectSocket(){socket=io({auth:{token}});socket.on('live:gift', g => {
 });socket.on('connect',()=>socket.emit('live:list'));socket.on('live:list',renderLives);socket.on('live:changed',()=>socket.emit('live:list'));socket.on('app:error',msg=>alert(msg));socket.on('chat:message',m=>{if(m.roomId===currentLive)appendMessage($('#messages'),m);if(m.roomId===viewerRoom)appendMessage($('#viewerMessages'),m);});
 socket.on('live:started',({id})=>{currentLive=id;$('#studio').classList.remove('hidden');$('#studioTitle').textContent='Transmisia ta';$('#messages').innerHTML='';});
 socket.on('rtc:viewer',async({viewerId})=>{if(!localStream)return;const pc=makePeer(viewerId,false);localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));const offer=await pc.createOffer();await pc.setLocalDescription(offer);socket.emit('rtc:offer',{to:viewerId,offer});});
-socket.on('rtc:offer',async({from,offer})=>{if(!viewerRoom)return;const pc=makePeer(from,true);await pc.setRemoteDescription(offer);const answer=await pc.createAnswer();await pc.setLocalDescription(answer);socket.emit('rtc:answer',{to:from,answer});});
+socket.on('rtc:offer', async ({from, offer}) => {
+  if (!viewerRoom || !localStream) return;
+
+  const pc = makePeer(from, true);
+
+  localStream.getTracks().forEach(track => {
+    pc.addTrack(track, localStream);
+  });
+
+  await pc.setRemoteDescription(offer);
+
+  const answer = await pc.createAnswer();
+  await pc.setLocalDescription(answer);
+
+  socket.emit('rtc:answer', {
+    to: from,
+    answer
+  });
+});
 socket.on('rtc:answer',async({from,answer})=>{const pc=peers.get(from)||viewerPeers.get(from);if(pc)await pc.setRemoteDescription(answer);});
 socket.on('rtc:ice',async({from,candidate})=>{const pc=peers.get(from)||viewerPeers.get(from);if(pc&&candidate)try{await pc.addIceCandidate(candidate);}catch(e){console.warn(e);}});
 socket.on('live:joined',d=>{$('#viewerTitle').textContent='LIVE cu '+d.host;$('#viewer').classList.remove('hidden');$('#viewerMessages').innerHTML='';});
