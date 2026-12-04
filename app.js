@@ -56,3 +56,79 @@ socket.on('live:ended',()=>{if(viewerRoom)leaveViewer();if(currentLive)stopLocal
     const label=document.createElement('div');
     label.textContent='🎥 Participant LIVE';
     label.style.cssText='color:white;margin-bottom:8px;font-weight:bold;';
+$('#remoteVideo').muted = false;
+    $('#viewerMessages').innerHTML = '';
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw Error('Camera necesită HTTPS sau localhost.');
+    }
+
+    localStream = await navigator.mediaDevices.getUserMedia({
+      video: true,
+      audio: true
+    });
+
+    socket.emit('live:join', { roomId: id });
+
+  } catch (error) {
+    alert('Nu pot activa camera sau microfonul: ' + error.message);
+    if (viewerRoom) leaveViewer();
+  }
+}
+
+function leaveViewer(notifyServer = true) {
+  viewerPeers.forEach(pc => pc.close());
+  viewerPeers.clear();
+
+  if (localStream && !currentLive) {
+    localStream.getTracks().forEach(track => track.stop());
+    localStream = null;
+  }
+
+  viewerRoom = null;
+
+  $('#viewer').classList.add('hidden');
+  $('#remoteVideo').srcObject = null;
+
+  if (notifyServer && socket) {
+    socket.emit('live:list');
+  }
+}
+
+$('#leaveViewer').onclick = () => leaveViewer();
+
+$('#viewerChatForm').onsubmit = event => {
+  event.preventDefault();
+
+  const text = $('#viewerChatInput').value.trim();
+
+  if (text && viewerRoom && socket) {
+    socket.emit('chat:send', {
+      roomId: viewerRoom,
+      text
+    });
+
+    $('#viewerChatInput').value = '';
+  }
+};
+
+document.querySelectorAll('[data-live-gift]').forEach(button => {
+  button.addEventListener('click', () => {
+    if (!socket || !socket.connected) {
+      alert('Nu ești conectat la server.');
+      return;
+    }
+
+    if (!viewerRoom) {
+      alert('Intră într-un LIVE pentru a trimite cadouri.');
+      return;
+    }
+
+    socket.emit('live:gift', {
+      roomId: viewerRoom,
+      gift: button.dataset.liveGift
+    });
+  });
+});
+
+if (token) enterApp();
