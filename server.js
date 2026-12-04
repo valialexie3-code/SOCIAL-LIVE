@@ -29,8 +29,12 @@ app.get('/style.css', (req, res) => {
   res.sendFile(path.join(__dirname, 'style.css'));
 });
 
-app.get('/app.js', (req, res) => {
-  res.sendFile(path.join(__dirname, 'app.js'));
+app.get('/icon-192.png', (req, res) => {
+  res.sendFile(path.join(__dirname, 'icon-192.png'));
+});
+
+app.get('/icon-512.png', (req, res) => {
+  res.sendFile(path.join(__dirname, 'icon-512.png'));
 });
 
 app.get('/healthz', (req, res) => {
