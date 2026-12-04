@@ -20,7 +20,49 @@
 <div class="auth-card"><div class="tabs"><button class="tab active" data-tab="login">Autentificare</button><button class="tab" data-tab="register">Cont nou</button></div><form id="authForm"><label>Nume de utilizator<input id="username" autocomplete="username" required minlength="3" placeholder="ex. alex_live"></label><label>Parolă<input id="password" type="password" autocomplete="current-password" required minlength="6" placeholder="Minimum 6 caractere"></label><button class="primary wide" id="authSubmit">Intră în cont <span>→</span></button><p id="authError" class="error"></p></form><small class="muted">Conturile sunt salvate pe serverul pe care îl pornești.</small></div></section>
 <section id="appView" class="hidden"><div class="welcome"><div><span class="eyebrow">BINE AI VENIT</span><h2>Descoperă transmisiile</h2><p class="muted">Intră într-un LIVE sau pornește camera ta.</p></div><button id="logout" class="ghost">Ieșire</button></div>
 <div class="dashboard"><div class="panel start-panel"><div class="live-icon">▶</div><h3>Este rândul tău!</h3><p>Pornește camera și intră LIVE cu comunitatea.</p><button id="startLive" class="primary wide">＋ Pornește LIVE</button><p id="cameraStatus" class="muted tiny">Camera va cere permisiunea browserului.</p></div><div class="panel"><div class="panel-head"><h3>LIVE acum</h3><span class="live-dot">● LIVE</span></div><div id="liveList" class="live-list"><div class="empty">Se încarcă transmisiile...</div></div></div></div>
-<div id="studio" class="studio hidden"><div class="panel-head"><div><span class="eyebrow">STUDIO LIVE</span><h3 id="studioTitle">Transmisia ta</h3></div><button id="stopLive" class="danger">Oprește LIVE</button></div><div class="studio-grid"><div class="video-wrap"><video id="localVideo" autoplay muted playsinline></video><div class="camera-message" id="cameraMessage">Camera se pregătește…</div><div id="overlayText" class="overlay-text"></div><span class="onair">● LIVE</span></div><div class="chat panel"><h3>Chat LIVE</h3><div id="messages" class="messages"></div><form id="chatForm"><input id="chatInput" maxlength="300" placeholder="Scrie un mesaj..." autocomplete="off"><button class="primary">➤</button></form><label class="overlay-control">Text pe cameră<input id="overlayInput" maxlength="80" placeholder="Mesaj afișat peste video"></label></div></div></div>
+<div id="battlePanel" class="panel battle-panel hidden">
+  <div class="panel-head">
+    <h3>⚔️ DUEL LIVE</h3>
+    <span id="battleTimer">02:00</span>
+  </div>
+
+  <div class="battle-score">
+    <div class="battle-team red-team">
+      <h3 id="redHost">🔴 Echipa roșie</h3>
+      <strong id="redScore">0</strong>
+    </div>
+
+    <div class="battle-team blue-team">
+      <h3 id="blueHost">🔵 Echipa albastră</h3>
+      <strong id="blueScore">0</strong>
+    </div>
+  </div>
+
+  <div id="battleInviteArea">
+    <select id="battleTarget">
+      <option value="">Alege un LIVE pentru duel</option>
+    </select>
+    <button id="battleInvite" class="primary wide">
+      Invită la duel
+    </button>
+  </div>
+
+  <div id="battleAcceptArea" class="hidden">
+    <p id="battleInvitationText"></p>
+    <button id="battleAccept" class="primary wide">
+      Acceptă duelul
+    </button>
+  </div>
+
+  <div class="battle-gifts">
+    <button data-gift="rose" data-team="red">🌹 10</button>
+    <button data-gift="heart" data-team="red">❤️ 20</button>
+    <button data-gift="diamond" data-team="blue">💎 50</button>
+    <button data-gift="crown" data-team="blue">👑 100</button>
+  </div>
+
+  <h3 id="battleResult"></h3>
+</div><div id="studio" class="studio hidden"><div class="panel-head"><div><span class="eyebrow">STUDIO LIVE</span><h3 id="studioTitle">Transmisia ta</h3></div><button id="stopLive" class="danger">Oprește LIVE</button></div><div class="studio-grid"><div class="video-wrap"><video id="localVideo" autoplay muted playsinline></video><div class="camera-message" id="cameraMessage">Camera se pregătește…</div><div id="overlayText" class="overlay-text"></div><span class="onair">● LIVE</span></div><div class="chat panel"><h3>Chat LIVE</h3><div id="messages" class="messages"></div><form id="chatForm"><input id="chatInput" maxlength="300" placeholder="Scrie un mesaj..." autocomplete="off"><button class="primary">➤</button></form><label class="overlay-control">Text pe cameră<input id="overlayInput" maxlength="80" placeholder="Mesaj afișat peste video"></label></div></div></div>
 <div id="viewer" class="studio hidden"><div class="panel-head"><div><span class="eyebrow">TRANSMISIE ÎN DIRECT</span><h3 id="viewerTitle">LIVE</h3></div><button id="leaveViewer" class="ghost">Înapoi</button></div><div class="studio-grid"><div class="video-wrap"><video id="remoteVideo" autoplay playsinline></video><div id="viewerMessage" class="camera-message">Se conectează la transmisie…</div></div><div class="chat panel"><h3>Chat LIVE</h3><div id="viewerMessages" class="messages"></div><form id="viewerChatForm"><input id="viewerChatInput" maxlength="300" placeholder="Scrie un mesaj..." autocomplete="off"><button class="primary">➤</button></form></div></div></div>
 </section>
 </main>
