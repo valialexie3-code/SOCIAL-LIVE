@@ -2,7 +2,7 @@
   "name": "social-live-tra-la-la",
   "version": "1.0.0",
   "private": true,
-  "description": "SOCIAL LIVE TRA LA LA - social live app",
+  "description": "SOCIAL LIVE TRA LA LA - social live app","google-auth-library": "^10.3.0"
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
