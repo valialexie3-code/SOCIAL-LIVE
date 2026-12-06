@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { Server } = require('socket.io');
 const { Pool } = require('pg');
 const nodemailer = require('nodemailer');
+const { OAuth2Client } = require('google-auth-library');
 
 const app = express();
 const server = http.createServer(app);
@@ -15,14 +16,10 @@ const io = new Server(server);
 
 const PORT = process.env.PORT || 3000;
 const SECRET = process.env.JWT_SECRET;
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
-if (!SECRET) {
-  console.error('EROARE: JWT_SECRET nu este configurat în Render.');
-  process.exit(1);
-}
-
-if (!process.env.DATABASE_URL) {
-  console.error('EROARE: DATABASE_URL nu este configurat în Render.');
+if (!SECRET || !process.env.DATABASE_URL) {
+  console.error('Configurează JWT_SECRET și DATABASE_URL în Render.');
   process.exit(1);
 }
 
@@ -33,17 +30,13 @@ const pool = new Pool({
 
 app.use(express.json({ limit: '1mb' }));
 
-// =====================================
-// BAZA DE DATE NEON
-// =====================================
-
 async function initDB() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
       id UUID PRIMARY KEY,
       username VARCHAR(20) NOT NULL,
       username_lower VARCHAR(20) NOT NULL UNIQUE,
-      password TEXT NOT NULL,
+      password TEXT,
       email VARCHAR(255),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       reset_token TEXT,
@@ -51,28 +44,26 @@ async function initDB() {
     )
   `);
 
-  // Compatibilitate pentru tabel existent
   await pool.query(`
     ALTER TABLE users
     ADD COLUMN IF NOT EXISTS email VARCHAR(255)
   `);
-
   await pool.query(`
     ALTER TABLE users
     ADD COLUMN IF NOT EXISTS reset_token TEXT
   `);
-
   await pool.query(`
     ALTER TABLE users
     ADD COLUMN IF NOT EXISTS reset_expires TIMESTAMPTZ
   `);
 
-  console.log('Conectat la Neon PostgreSQL.');
-}
+  // Permite conturi Google fără parolă locală.
+  await pool.query(`
+    ALTER TABLE users ALTER COLUMN password DROP NOT NULL
+  `);
 
-// =====================================
-// EMAIL
-// =====================================
+  console.log('Baza de date este pregătită.');
+}
 
 let transporter = null;
 
@@ -86,13 +77,14 @@ if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
   });
 }
 
-async function sendResetEmail(email, username, resetToken) {
+async function sendResetEmail(email, username, token) {
   if (!transporter) {
     throw new Error('Emailul nu este configurat în Render.');
   }
 
+  const baseUrl = process.env.APP_URL || '';
   const resetUrl =
-    `${process.env.APP_URL || ''}/reset-password?token=${resetToken}`;
+    `${baseUrl}/reset-password?token=${encodeURIComponent(token)}`;
 
   await transporter.sendMail({
     from: process.env.GMAIL_USER,
@@ -100,67 +92,17 @@ async function sendResetEmail(email, username, resetToken) {
     subject: 'SOCIAL LIVE TRA LA LA - Recuperare parolă',
     text:
       `Salut ${username}!\n\n` +
-      `Ai solicitat recuperarea parolei.\n` +
-      `Deschide acest link pentru a seta o parolă nouă:\n\n` +
-      `${resetUrl}\n\n` +
-      `Linkul expiră în 30 de minute.\n` +
-      `Dacă nu ai solicitat această operațiune, ignoră emailul.`,
+      `Pentru schimbarea parolei deschide linkul:\n${resetUrl}\n\n` +
+      `Linkul expiră în 30 de minute.`,
     html: `
       <h2>SOCIAL LIVE TRA LA LA</h2>
       <p>Salut ${username}!</p>
-      <p>Ai solicitat recuperarea parolei.</p>
-      <p>
-        <a href="${resetUrl}">
-          Apasă aici pentru a schimba parola
-        </a>
-      </p>
+      <p>Apasă pe link pentru a schimba parola:</p>
+      <p><a href="${resetUrl}">Schimbă parola</a></p>
       <p>Linkul expiră în 30 de minute.</p>
-      <p>Dacă nu ai solicitat recuperarea, ignoră acest email.</p>
     `
   });
 }
-
-// =====================================
-// FIȘIERE
-// =====================================
-
-app.get('/app.js', (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  res.sendFile(path.join(__dirname, 'app.js'));
-});
-
-app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
-});
-
-app.get('/style.css', (req, res) => {
-  res.sendFile(path.join(__dirname, 'style.css'));
-});
-
-app.get('/reset-password', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
-});
-
-app.get('/icon-192.png', (req, res) => {
-  res.sendFile(path.join(__dirname, 'icon-192.png'));
-});
-
-app.get('/icon-512.png', (req, res) => {
-  res.sendFile(path.join(__dirname, 'icon-512.png'));
-});
-
-app.get('/healthz', async (req, res) => {
-  try {
-    await pool.query('SELECT 1');
-    res.status(200).send('OK');
-  } catch {
-    res.status(500).send('Database error');
-  }
-});
-
-// =====================================
-// AUTENTIFICARE
-// =====================================
 
 function publicUser(user) {
   return {
@@ -169,6 +111,14 @@ function publicUser(user) {
     email: user.email || '',
     createdAt: user.created_at
   };
+}
+
+function createToken(user) {
+  return jwt.sign(
+    { id: user.id, username: user.username },
+    SECRET,
+    { expiresIn: '7d' }
+  );
 }
 
 function auth(req, res, next) {
@@ -185,21 +135,50 @@ function auth(req, res, next) {
   }
 }
 
-function createToken(user) {
-  return jwt.sign(
-    {
-      id: user.id,
-      username: user.username
-    },
-    SECRET,
-    { expiresIn: '7d' }
-  );
+function makeUsername(email) {
+  const base = (email.split('@')[0] || 'utilizator')
+    .replace(/[^a-zA-Z0-9_]/g, '')
+    .slice(0, 14) || 'utilizator';
+
+  return `${base}_${crypto.randomBytes(3).toString('hex')}`;
 }
 
-// =====================================
-// ÎNREGISTRARE
-// =====================================
+// FIȘIERE
+app.get('/', (req, res) =>
+  res.sendFile(path.join(__dirname, 'index.html'))
+);
 
+app.get('/app.js', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.sendFile(path.join(__dirname, 'app.js'));
+});
+
+app.get('/style.css', (req, res) =>
+  res.sendFile(path.join(__dirname, 'style.css'))
+);
+
+app.get('/reset-password', (req, res) =>
+  res.sendFile(path.join(__dirname, 'index.html'))
+);
+
+app.get('/icon-192.png', (req, res) =>
+  res.sendFile(path.join(__dirname, 'icon-192.png'))
+);
+
+app.get('/icon-512.png', (req, res) =>
+  res.sendFile(path.join(__dirname, 'icon-512.png'))
+);
+
+app.get('/healthz', async (req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    res.status(200).send('OK');
+  } catch {
+    res.status(500).send('Database error');
+  }
+});
+
+// ÎNREGISTRARE CU EMAIL ȘI PAROLĂ
 app.post('/api/register', async (req, res) => {
   try {
     const username = String(req.body.username || '').trim();
@@ -208,7 +187,7 @@ app.post('/api/register', async (req, res) => {
 
     if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
       return res.status(400).json({
-        error: 'Numele trebuie să aibă 3-20 caractere (litere, cifre, _).'
+        error: 'Numele trebuie să aibă 3-20 caractere: litere, cifre sau _.'
       });
     }
 
@@ -218,20 +197,21 @@ app.post('/api/register', async (req, res) => {
       });
     }
 
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({
-        error: 'Adresa de email nu este validă.'
+        error: 'Introdu o adresă de email validă.'
       });
     }
 
     const existing = await pool.query(
-      'SELECT id FROM users WHERE username_lower = $1',
-      [username.toLowerCase()]
+      `SELECT id FROM users
+       WHERE username_lower = $1 OR LOWER(email) = $2`,
+      [username.toLowerCase(), email]
     );
 
     if (existing.rows.length) {
       return res.status(409).json({
-        error: 'Acest nume este deja folosit.'
+        error: 'Numele sau adresa de email este deja folosită.'
       });
     }
 
@@ -243,132 +223,156 @@ app.post('/api/register', async (req, res) => {
        (id, username, username_lower, password, email)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING id, username, email, created_at`,
-      [
-        id,
-        username,
-        username.toLowerCase(),
-        hashedPassword,
-        email || null
-      ]
+      [id, username, username.toLowerCase(), hashedPassword, email]
     );
 
     const user = result.rows[0];
-
-    res.json({
-      token: createToken(user),
-      user: publicUser(user)
-    });
+    res.json({ token: createToken(user), user: publicUser(user) });
   } catch (error) {
     console.error('Register error:', error);
-
-    if (error.code === '23505') {
-      return res.status(409).json({
-        error: 'Acest nume este deja folosit.'
-      });
-    }
-
-    res.status(500).json({
-      error: 'Nu s-a putut crea contul. Încearcă din nou.'
-    });
+    res.status(500).json({ error: 'Nu s-a putut crea contul.' });
   }
 });
 
-// =====================================
-// AUTENTIFICARE LOGIN
-// =====================================
-
+// LOGIN CU NUME DE UTILIZATOR SAU EMAIL
 app.post('/api/login', async (req, res) => {
   try {
-    const username = String(req.body.username || '').trim();
+    const login = String(
+      req.body.username || req.body.email || ''
+    ).trim().toLowerCase();
     const password = String(req.body.password || '');
 
     const result = await pool.query(
       `SELECT id, username, email, password, created_at
        FROM users
-       WHERE username_lower = $1`,
-      [username.toLowerCase()]
+       WHERE username_lower = $1 OR LOWER(email) = $1
+       LIMIT 1`,
+      [login]
     );
 
     const user = result.rows[0];
 
-    if (!user || !(await bcrypt.compare(password, user.password))) {
+    if (!user || !user.password ||
+        !(await bcrypt.compare(password, user.password))) {
       return res.status(401).json({
-        error: 'Date de autentificare incorecte.'
+        error: 'Email/nume sau parolă incorectă.'
       });
     }
 
-    res.json({
-      token: createToken(user),
-      user: publicUser(user)
-    });
+    res.json({ token: createToken(user), user: publicUser(user) });
   } catch (error) {
     console.error('Login error:', error);
+    res.status(500).json({ error: 'Eroare la autentificare.' });
+  }
+});
 
-    res.status(500).json({
-      error: 'Eroare la autentificare.'
+// AUTENTIFICARE GOOGLE
+app.post('/api/auth/google', async (req, res) => {
+  try {
+    const credential = String(req.body.credential || '');
+
+    if (!credential || !process.env.GOOGLE_CLIENT_ID) {
+      return res.status(400).json({
+        error: 'Autentificarea Google nu este configurată.'
+      });
+    }
+
+    const ticket = await googleClient.verifyIdToken({
+      idToken: credential,
+      audience: process.env.GOOGLE_CLIENT_ID
+    });
+
+    const payload = ticket.getPayload();
+
+    if (!payload || !payload.email || !payload.email_verified) {
+      return res.status(401).json({
+        error: 'Adresa Google nu a putut fi verificată.'
+      });
+    }
+
+    const email = payload.email.toLowerCase();
+
+    let result = await pool.query(
+      `SELECT id, username, email, created_at
+       FROM users WHERE LOWER(email) = $1 LIMIT 1`,
+      [email]
+    );
+
+    let user = result.rows[0];
+
+    if (!user) {
+      let username = makeUsername(email);
+
+      // Evită coliziunea numelui generat.
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const exists = await pool.query(
+          'SELECT id FROM users WHERE username_lower = $1',
+          [username.toLowerCase()]
+        );
+        if (!exists.rows.length) break;
+        username = makeUsername(email);
+      }
+
+      const id = crypto.randomUUID();
+
+      result = await pool.query(
+        `INSERT INTO users
+         (id, username, username_lower, password, email)
+         VALUES ($1, $2, $3, NULL, $4)
+         RETURNING id, username, email, created_at`,
+        [id, username, username.toLowerCase(), email]
+      );
+
+      user = result.rows[0];
+    }
+
+    res.json({ token: createToken(user), user: publicUser(user) });
+  } catch (error) {
+    console.error('Google login error:', error);
+    res.status(401).json({
+      error: 'Autentificarea cu Google a eșuat.'
     });
   }
 });
 
-// =====================================
 // UTILIZATOR CURENT
-// =====================================
-
 app.get('/api/me', auth, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT id, username, email, created_at
-       FROM users
-       WHERE id = $1`,
+       FROM users WHERE id = $1`,
       [req.user.id]
     );
 
     if (!result.rows.length) {
-      return res.status(404).json({
-        error: 'Utilizator inexistent.'
-      });
+      return res.status(404).json({ error: 'Utilizator inexistent.' });
     }
 
-    res.json({
-      user: publicUser(result.rows[0])
-    });
+    res.json({ user: publicUser(result.rows[0]) });
   } catch (error) {
     console.error('Me error:', error);
-
-    res.status(500).json({
-      error: 'Eroare la încărcarea contului.'
-    });
+    res.status(500).json({ error: 'Eroare la încărcarea contului.' });
   }
 });
 
-// =====================================
 // LISTA UTILIZATORI
-// =====================================
-
 app.get('/api/users', auth, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT id, username, email, created_at
-       FROM users
-       ORDER BY created_at DESC`
+       FROM users ORDER BY created_at DESC`
     );
 
-    res.json({
-      users: result.rows.map(publicUser)
-    });
+    res.json({ users: result.rows.map(publicUser) });
   } catch (error) {
     console.error('Users error:', error);
-
     res.status(500).json({
       error: 'Nu s-au putut încărca utilizatorii.'
     });
   }
 });
 
-// =====================================
-// RECUPERARE PAROLĂ
-// =====================================
-
+// CERERE RECUPERARE PAROLĂ
 app.post('/api/forgot-password', async (req, res) => {
   try {
     const email = String(req.body.email || '').trim().toLowerCase();
@@ -380,13 +384,11 @@ app.post('/api/forgot-password', async (req, res) => {
     }
 
     const result = await pool.query(
-      `SELECT id, username, email
-       FROM users
+      `SELECT id, username, email FROM users
        WHERE LOWER(email) = $1`,
       [email]
     );
 
-    // Mesaj generic pentru a nu dezvălui dacă emailul există.
     if (!result.rows.length) {
       return res.json({
         message: 'Dacă emailul este înregistrat, vei primi un link de recuperare.'
@@ -395,53 +397,47 @@ app.post('/api/forgot-password', async (req, res) => {
 
     if (!transporter) {
       return res.status(503).json({
-        error: 'Recuperarea prin email nu este configurată încă.'
+        error: 'Emailul de recuperare nu este configurat încă.'
       });
     }
 
     const user = result.rows[0];
-    const resetToken = crypto.randomBytes(32).toString('hex');
-    const tokenHash = crypto
-      .createHash('sha256')
-      .update(resetToken)
-      .digest('hex');
 
+    if (!user.email) {
+      return res.json({
+        message: 'Dacă emailul este înregistrat, vei primi un link de recuperare.'
+      });
+    }
+
+    const token = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     const expires = new Date(Date.now() + 30 * 60 * 1000);
 
     await pool.query(
-      `UPDATE users
-       SET reset_token = $1, reset_expires = $2
+      `UPDATE users SET reset_token = $1, reset_expires = $2
        WHERE id = $3`,
       [tokenHash, expires, user.id]
     );
 
-    await sendResetEmail(user.email, user.username, resetToken);
+    await sendResetEmail(user.email, user.username, token);
 
-    res.json({
-      message: 'Emailul de recuperare a fost trimis.'
-    });
+    res.json({ message: 'Emailul de recuperare a fost trimis.' });
   } catch (error) {
     console.error('Forgot password error:', error);
-
     res.status(500).json({
       error: 'Nu s-a putut trimite emailul de recuperare.'
     });
   }
 });
 
-// =====================================
-// SCHIMBARE PAROLĂ CU TOKEN
-// =====================================
-
+// SCHIMBARE PAROLĂ
 app.post('/api/reset-password', async (req, res) => {
   try {
     const token = String(req.body.token || '');
     const password = String(req.body.password || '');
 
-    if (!token || token.length !== 64) {
-      return res.status(400).json({
-        error: 'Link de recuperare invalid.'
-      });
+    if (token.length !== 64) {
+      return res.status(400).json({ error: 'Link de recuperare invalid.' });
     }
 
     if (password.length < 6) {
@@ -450,16 +446,11 @@ app.post('/api/reset-password', async (req, res) => {
       });
     }
 
-    const tokenHash = crypto
-      .createHash('sha256')
-      .update(token)
-      .digest('hex');
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
 
     const result = await pool.query(
-      `SELECT id
-       FROM users
-       WHERE reset_token = $1
-       AND reset_expires > NOW()`,
+      `SELECT id FROM users
+       WHERE reset_token = $1 AND reset_expires > NOW()`,
       [tokenHash]
     );
 
@@ -469,16 +460,13 @@ app.post('/api/reset-password', async (req, res) => {
       });
     }
 
-    const userId = result.rows[0].id;
     const hashedPassword = await bcrypt.hash(password, 10);
 
     await pool.query(
       `UPDATE users
-       SET password = $1,
-           reset_token = NULL,
-           reset_expires = NULL
+       SET password = $1, reset_token = NULL, reset_expires = NULL
        WHERE id = $2`,
-      [hashedPassword, userId]
+      [hashedPassword, result.rows[0].id]
     );
 
     res.json({
@@ -486,17 +474,11 @@ app.post('/api/reset-password', async (req, res) => {
     });
   } catch (error) {
     console.error('Reset password error:', error);
-
-    res.status(500).json({
-      error: 'Nu s-a putut schimba parola.'
-    });
+    res.status(500).json({ error: 'Nu s-a putut schimba parola.' });
   }
 });
 
-// =====================================
-// LIVE ȘI DUELURI
-// =====================================
-
+// LIVE, CADOURI ȘI DUELURI
 const liveRooms = new Map();
 const battles = new Map();
 
@@ -507,15 +489,11 @@ const giftValues = {
   crown: { label: '👑 Coroană', points: 100 }
 };
 
-// =====================================
 // AUTENTIFICARE SOCKET.IO
-// =====================================
-
 io.use((socket, next) => {
   try {
     const token = socket.handshake.auth &&
       socket.handshake.auth.token;
-
     socket.user = jwt.verify(token, SECRET);
     next();
   } catch {
@@ -523,12 +501,7 @@ io.use((socket, next) => {
   }
 });
 
-// =====================================
-// CONEXIUNI SOCKET.IO
-// =====================================
-
 io.on('connection', socket => {
-
   socket.on('live:list', () => {
     const list = Array.from(liveRooms.values()).map(room => ({
       id: room.id,
@@ -537,11 +510,8 @@ io.on('connection', socket => {
       viewers: room.viewers.size,
       points: room.points || 0
     }));
-
     socket.emit('live:list', list);
   });
-
-  // PORNIRE LIVE
 
   socket.on('live:start', () => {
     const existing = Array.from(liveRooms.values())
@@ -562,38 +532,30 @@ io.on('connection', socket => {
     };
 
     liveRooms.set(room.id, room);
-
     socket.join(room.id);
     socket.data.liveId = room.id;
 
     io.emit('live:changed');
-
     socket.emit('live:started', {
       id: room.id,
       totalPoints: room.points
     });
 
-    io.emit('chat:message', {
+    io.to(room.id).emit('chat:message', {
       roomId: room.id,
       system: true,
       text: `${room.host} a început un LIVE`
     });
   });
 
-  // INTRARE LIVE
-
   socket.on('live:join', ({ roomId } = {}) => {
     const room = liveRooms.get(roomId);
 
     if (!room) {
-      return socket.emit(
-        'app:error',
-        'Acest LIVE nu mai este disponibil.'
-      );
+      return socket.emit('app:error', 'Acest LIVE nu mai este disponibil.');
     }
 
     room.viewers.add(socket.id);
-
     socket.join(roomId);
     socket.data.viewing = roomId;
 
@@ -611,45 +573,23 @@ io.on('connection', socket => {
     io.emit('live:changed');
   });
 
-  // WEBRTC
-
   socket.on('rtc:offer', ({ to, offer } = {}) => {
-    if (!to || !offer) return;
-
-    io.to(to).emit('rtc:offer', {
-      from: socket.id,
-      offer
-    });
+    if (to && offer) io.to(to).emit('rtc:offer', { from: socket.id, offer });
   });
 
   socket.on('rtc:answer', ({ to, answer } = {}) => {
-    if (!to || !answer) return;
-
-    io.to(to).emit('rtc:answer', {
-      from: socket.id,
-      answer
-    });
+    if (to && answer) io.to(to).emit('rtc:answer', { from: socket.id, answer });
   });
 
   socket.on('rtc:ice', ({ to, candidate } = {}) => {
-    if (!to || !candidate) return;
-
-    io.to(to).emit('rtc:ice', {
-      from: socket.id,
-      candidate
-    });
+    if (to && candidate) io.to(to).emit('rtc:ice', { from: socket.id, candidate });
   });
-
-  // CADOURI ȘI PUNCTE LIVE
 
   socket.on('live:gift', ({ roomId, gift } = {}) => {
     const room = liveRooms.get(roomId);
-
-    if (!room || !socket.rooms.has(roomId)) return;
-
     const item = giftValues[gift];
 
-    if (!item) return;
+    if (!room || !item || !socket.rooms.has(roomId)) return;
 
     room.points = (room.points || 0) + item.points;
 
@@ -669,8 +609,6 @@ io.on('connection', socket => {
     });
   });
 
-  // CHAT LIVE
-
   socket.on('chat:send', ({ roomId, text } = {}) => {
     const room = liveRooms.get(roomId);
     const message = String(text || '').trim().slice(0, 300);
@@ -685,28 +623,22 @@ io.on('connection', socket => {
     });
   });
 
-  // INVITAȚIE DUEL
-
   socket.on('battle:invite', ({ targetLiveId } = {}) => {
     const myLive = Array.from(liveRooms.values())
       .find(room => room.hostId === socket.user.id);
-
     const targetLive = liveRooms.get(targetLiveId);
 
     if (!myLive || !targetLive) {
       return socket.emit('app:error', 'LIVE-ul nu este disponibil.');
     }
-
     if (myLive.hostId === targetLive.hostId) {
       return socket.emit('app:error', 'Nu poți să te inviți singur.');
     }
-
     if (myLive.battleId || targetLive.battleId) {
       return socket.emit('app:error', 'Un LIVE este deja într-un duel.');
     }
 
     const battleId = crypto.randomUUID();
-
     const battle = {
       id: battleId,
       redLiveId: myLive.id,
@@ -719,7 +651,6 @@ io.on('connection', socket => {
     };
 
     battles.set(battleId, battle);
-
     targetLive.battleId = battleId;
     myLive.battleId = battleId;
 
@@ -735,15 +666,11 @@ io.on('connection', socket => {
     });
   });
 
-  // ACCEPTARE DUEL
-
   socket.on('battle:accept', ({ battleId } = {}) => {
     const battle = battles.get(battleId);
-
     if (!battle || battle.status !== 'pending') return;
 
     const myLive = liveRooms.get(battle.blueLiveId);
-
     if (!myLive || myLive.hostId !== socket.user.id) {
       return socket.emit('app:error', 'Nu poți accepta acest duel.');
     }
@@ -765,12 +692,11 @@ io.on('connection', socket => {
     battle.timer = setTimeout(() => {
       battle.status = 'finished';
 
-      const winner =
-        battle.redScore > battle.blueScore
-          ? battle.redHost
-          : battle.blueScore > battle.redScore
-            ? battle.blueHost
-            : 'Egalitate';
+      const winner = battle.redScore > battle.blueScore
+        ? battle.redHost
+        : battle.blueScore > battle.redScore
+          ? battle.blueHost
+          : 'Egalitate';
 
       io.emit('battle:ended', {
         battleId,
@@ -781,23 +707,17 @@ io.on('connection', socket => {
 
       const redRoom = liveRooms.get(battle.redLiveId);
       const blueRoom = liveRooms.get(battle.blueLiveId);
-
       if (redRoom) delete redRoom.battleId;
       if (blueRoom) delete blueRoom.battleId;
-
       battles.delete(battleId);
     }, 120000);
   });
 
-  // CADOURI ÎN DUEL
-
   socket.on('battle:gift', ({ battleId, team, gift } = {}) => {
     const battle = battles.get(battleId);
-
     if (!battle || battle.status !== 'active') return;
 
     const item = giftValues[gift];
-
     if (!item || !['red', 'blue'].includes(team)) return;
 
     const teamLiveId = team === 'red'
@@ -806,11 +726,8 @@ io.on('connection', socket => {
 
     if (!socket.rooms.has(teamLiveId)) return;
 
-    if (team === 'red') {
-      battle.redScore += item.points;
-    } else {
-      battle.blueScore += item.points;
-    }
+    if (team === 'red') battle.redScore += item.points;
+    else battle.blueScore += item.points;
 
     io.emit('battle:score', {
       battleId,
@@ -818,8 +735,6 @@ io.on('connection', socket => {
       blueScore: battle.blueScore
     });
   });
-
-  // OPRIRE LIVE
 
   socket.on('live:stop', ({ roomId } = {}) => {
     const id = roomId || socket.data.liveId;
@@ -831,22 +746,62 @@ io.on('connection', socket => {
 
     if (room.battleId) {
       const battle = battles.get(room.battleId);
-
       if (battle) {
         if (battle.timer) clearTimeout(battle.timer);
-
         io.emit('battle:ended', {
           battleId: battle.id,
           winner: 'Duel întrerupt',
           redScore: battle.redScore,
           blueScore: battle.blueScore
         });
-
         battles.delete(battle.id);
       }
     }
 
     io.to(id).emit('live:ended');
     io.in(id).socketsLeave(id);
+    socket.data.liveId = null;
+    io.emit('live:changed');
+  });
 
-    s
+  socket.on('disconnect', () => {
+    for (const room of liveRooms.values()) {
+      if (room.viewers.delete(socket.id)) {
+        io.emit('live:changed');
+      }
+
+      if (room.hostSocket === socket.id) {
+        liveRooms.delete(room.id);
+        io.to(room.id).emit('live:ended');
+
+        if (room.battleId) {
+          const battle = battles.get(room.battleId);
+          if (battle) {
+            if (battle.timer) clearTimeout(battle.timer);
+            io.emit('battle:ended', {
+              battleId: battle.id,
+              winner: 'Duel întrerupt',
+              redScore: battle.redScore,
+              blueScore: battle.blueScore
+            });
+            battles.delete(battle.id);
+          }
+        }
+
+        io.emit('live:changed');
+      }
+    }
+  });
+});
+
+// PORNIRE SERVER
+initDB()
+  .then(() => {
+    server.listen(PORT, () => {
+      console.log(`SOCIAL LIVE TRA LA LA rulează pe portul ${PORT}`);
+    });
+  })
+  .catch(error => {
+    console.error('Nu s-a putut porni aplicația:', error);
+    process.exit(1);
+  });
