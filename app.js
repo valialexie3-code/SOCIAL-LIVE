@@ -516,7 +516,15 @@ function makePeer(id, map, isViewer) {
   map.set(id, pc);
 
   pc.onicecandidate = event => {
-    if (event.candidate && socket) {
+    if (!event.candidate || !socket) return;
+
+    if (map === guestPeers) {
+      socket.emit('guest:host-ice', {
+        roomId: currentLive,
+        to: id,
+        candidate: event.candidate
+      });
+    } else {
       socket.emit('rtc:ice', {
         to: id,
         candidate: event.candidate
