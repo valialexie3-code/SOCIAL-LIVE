@@ -1205,6 +1205,7 @@ $('#chatForm').addEventListener('submit', event => {
 });
 
 // INTRARE ÎN LIVE CA SPECTATOR
+// MODIFICAT: gazda poate urmări alt LIVE fără să-și oprească transmisia.
 
 async function joinLive(id) {
   if (!socket || !socket.connected) {
@@ -1214,11 +1215,7 @@ async function joinLive(id) {
 
   if (viewerRoom) leaveViewer();
 
-  if (currentLive) {
-    alert('Nu poți urmări alt LIVE în timp ce găzduiești propria transmisie.');
-    return;
-  }
-
+  // Nu oprim currentLive și nu oprim localStream.
   viewerRoom = id;
   viewerHostSocket = null;
   guestApproved = false;
