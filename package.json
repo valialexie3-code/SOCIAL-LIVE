@@ -2,7 +2,7 @@
   "name": "social-live-tra-la-la",
   "version": "1.0.0",
   "private": true,
-  "description": "SOCIAL LIVE TRA LA LA - runnable social live MVP",
+  "description": "SOCIAL LIVE TRA LA LA - social live app",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -15,6 +15,8 @@
     "bcryptjs": "^2.4.3",
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.2",
-    "socket.io": "^4.8.1"
+    "socket.io": "^4.8.1",
+    "pg": "^8.16.3",
+    "nodemailer": "^7.0.10"
   }
 }
