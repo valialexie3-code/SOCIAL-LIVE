@@ -998,7 +998,7 @@ function stopGuestCamera() {
   }
 }
 
-// LISTA LIVE - BUTON DE INVITAȚIE CÂND EȘTI GAZDĂ
+// LISTA LIVE - POȚI URMĂRI ȘI CÂND EȘTI GAZDĂ
 
 function renderLives(lives) {
   const element = $('#liveList');
@@ -1026,54 +1026,67 @@ function renderLives(lives) {
 
     info.append(host, viewers);
 
-    const button = document.createElement('button');
-    button.className = 'join';
+    const actions = document.createElement('div');
+    actions.style.display = 'flex';
+    actions.style.gap = '8px';
+    actions.style.flexWrap = 'wrap';
 
     if (currentLive && live.id === currentLive) {
-      button.textContent = 'LIVE-ul tău';
-      button.disabled = true;
-    } else if (currentLive) {
-      button.textContent = 'Invită în LIVE-ul meu';
-
-      button.onclick = async () => {
-        if (!socket || !socket.connected) {
-          alert('Nu ești conectat la server.');
-          return;
-        }
-
-        button.disabled = true;
-        button.textContent = 'Se trimite invitația...';
-
-        try {
-          const data = await api('/api/users');
-
-          const invitedUser = (data.users || []).find(user =>
-            String(user.username).toLowerCase() ===
-            String(live.host).toLowerCase()
-          );
-
-          if (!invitedUser) {
-            throw new Error('Nu am găsit contul acestui utilizator.');
-          }
-
-          socket.emit('live:invite-user', {
-            roomId: currentLive,
-            userId: invitedUser.id
-          });
-
-          button.textContent = 'Invitație trimisă';
-        } catch (error) {
-          alert(error.message || 'Nu am putut trimite invitația.');
-          button.disabled = false;
-          button.textContent = 'Invită în LIVE-ul meu';
-        }
-      };
+      const ownButton = document.createElement('button');
+      ownButton.textContent = 'LIVE-ul tău';
+      ownButton.disabled = true;
+      actions.append(ownButton);
     } else {
-      button.textContent = 'Urmărește';
-      button.onclick = () => joinLive(live.id);
+      const watchButton = document.createElement('button');
+      watchButton.className = 'join';
+      watchButton.textContent = viewerRoom === live.id
+        ? 'Urmărești deja'
+        : 'Urmărește';
+
+      watchButton.disabled = viewerRoom === live.id;
+      watchButton.onclick = () => joinLive(live.id);
+
+      actions.append(watchButton);
+
+      if (currentLive) {
+        const inviteButton = document.createElement('button');
+        inviteButton.className = 'join';
+        inviteButton.textContent = 'Invită în LIVE-ul meu';
+
+        inviteButton.onclick = async () => {
+          try {
+            inviteButton.disabled = true;
+            inviteButton.textContent = 'Se trimite...';
+
+            const data = await api('/api/users');
+
+            const invitedUser = (data.users || []).find(user =>
+              String(user.username).toLowerCase() ===
+              String(live.host).toLowerCase()
+            );
+
+            if (!invitedUser) {
+              throw new Error('Nu am găsit contul acestui utilizator.');
+            }
+
+            socket.emit('live:invite-user', {
+              roomId: currentLive,
+              userId: invitedUser.id
+            });
+
+            inviteButton.textContent = 'Invitație trimisă';
+          } catch (error) {
+            alert(error.message);
+            inviteButton.disabled = false;
+            inviteButton.textContent = 'Invită în LIVE-ul meu';
+          }
+        };
+
+        actions.append(inviteButton);
+      }
     }
 
-    item.append(info, button);
+    item.append(info, actions);
     element.append(item);
   });
 }
@@ -1205,7 +1218,6 @@ $('#chatForm').addEventListener('submit', event => {
 });
 
 // INTRARE ÎN LIVE CA SPECTATOR
-// MODIFICAT: gazda poate urmări alt LIVE fără să-și oprească transmisia.
 
 async function joinLive(id) {
   if (!socket || !socket.connected) {
@@ -1215,7 +1227,7 @@ async function joinLive(id) {
 
   if (viewerRoom) leaveViewer();
 
-  // Nu oprim currentLive și nu oprim localStream.
+  // Camera proprie și LIVE-ul propriu rămân pornite.
   viewerRoom = id;
   viewerHostSocket = null;
   guestApproved = false;
