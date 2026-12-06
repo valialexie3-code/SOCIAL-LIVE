@@ -71,6 +71,128 @@ header {
   display: flex;
   align-items: center;
   gap: 12px;
+  
+/* INVITAȚI LIVE - MAXIMUM 5 */
+
+.guest-requests {
+  position: absolute;
+  z-index: 20;
+  top: 65px;
+  right: 12px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 45%;
+  overflow-y: auto;
+  pointer-events: none;
+}
+
+.guest-request-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 13px;
+  background: rgba(12, 19, 40, .96);
+  border: 1px solid #7568ff;
+  box-shadow: 0 5px 20px #0008;
+  pointer-events: auto;
+}
+
+.guest-request-card strong {
+  flex: 1 1 100%;
+  color: white;
+  font-size: 13px;
+}
+
+.guest-request-card button {
+  flex: 1;
+  min-width: 90px;
+  padding: 9px;
+}
+
+.guest-videos {
+  position: absolute;
+  z-index: 12;
+  right: 10px;
+  bottom: 55px;
+  width: min(48%, 360px);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 70%;
+  overflow-y: auto;
+}
+
+.guest-video-card {
+  min-width: 0;
+  padding: 7px;
+  border-radius: 12px;
+  background: rgba(10, 15, 32, .96);
+  border: 1px solid #7568ff;
+  box-shadow: 0 4px 14px #0008;
+  overflow: hidden;
+}
+
+.guest-video-card strong {
+  display: block;
+  color: white;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  margin-bottom: 5px;
+}
+
+.guest-video-card p {
+  color: #b8c5e5;
+  font-size: 10px;
+  margin: 5px 0;
+}
+
+.guest-video-card video {
+  display: block;
+  width: 100%;
+  min-height: 90px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #050812;
+}
+
+.guest-video-card button {
+  width: 100%;
+  padding: 7px 5px;
+  font-size: 10px;
+  border-radius: 8px;
+}
+
+.normal-gifts #requestJoinLive {
+  flex-basis: 100%;
+  max-width: 100%;
+}
+
+@media (max-width: 600px) {
+  .guest-videos {
+    width: 65%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    right: 6px;
+    bottom: 45px;
+  }
+
+  .guest-video-card {
+    padding: 5px;
+  }
+
+  .guest-video-card video {
+    min-height: 65px;
+  }
+
+  .guest-request-card {
+    padding: 8px;
+  }
+}
+  
 }
 
 .logo {
