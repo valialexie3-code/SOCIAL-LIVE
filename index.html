@@ -1,9 +1,11 @@
+
 <!doctype html>
 <html lang="ro">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#090d1d">
+<meta name="google-client-id" content="PUNE_AICI_GOOGLE_CLIENT_ID">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" type="image/png" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -11,23 +13,33 @@
 <link rel="stylesheet" href="/style.css">
 <style>
 .live-points {
-  position: absolute;
-  top: 48px;
-  left: 12px;
-  z-index: 10;
-  padding: 9px 14px;
-  border-radius: 20px;
-  background: rgba(10, 15, 35, .88);
-  color: #fff;
-  font-weight: 800;
-  font-size: 15px;
-  border: 1px solid rgba(255,255,255,.25);
-  box-shadow: 0 3px 12px rgba(0,0,0,.3);
+  position:absolute;top:48px;left:12px;z-index:10;
+  padding:9px 14px;border-radius:20px;
+  background:rgba(10,15,35,.88);color:#fff;
+  font-weight:800;font-size:15px;
+  border:1px solid rgba(255,255,255,.25);
 }
-.video-wrap {
-  position: relative;
+.video-wrap { position:relative; }
+.auth-extra { margin-top:14px;text-align:center; }
+.auth-extra button,.text-button {
+  background:none;border:0;color:#83aaff;
+  padding:9px;cursor:pointer;font-size:14px;
 }
+.google-button {
+  width:100%;margin-top:14px;padding:13px;
+  border:1px solid #aaa;border-radius:10px;
+  background:#fff;color:#222;font-weight:700;
+  cursor:pointer;font-size:15px;
+}
+.auth-divider { text-align:center;margin:15px 0;color:#999; }
+.auth-card label { display:block;margin-bottom:12px; }
+.auth-card input {
+  display:block;width:100%;box-sizing:border-box;
+  margin-top:6px;padding:12px;border-radius:8px;
+}
+.hidden { display:none !important; }
 </style>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
 <div class="shell">
@@ -35,7 +47,7 @@
 <header>
   <div class="brand">
     <div class="logo">
-      <img src="/icon-192.png" alt="ChatLive"
+      <img src="/icon-192.png" alt="SOCIAL LIVE"
       style="width:100%;height:100%;object-fit:contain;border-radius:12px;display:block;">
     </div>
     <div><b>SOCIAL LIVE</b><small>TRA LA LA</small></div>
@@ -58,21 +70,77 @@
   </div>
 
   <div class="auth-card">
-    <div class="tabs">
-      <button class="tab active" data-tab="login">Autentificare</button>
-      <button class="tab" data-tab="register">Cont nou</button>
+    <div id="authForms">
+      <div class="tabs">
+        <button type="button" class="tab active" data-tab="login">Autentificare</button>
+        <button type="button" class="tab" data-tab="register">Cont nou</button>
+      </div>
+
+      <form id="authForm">
+        <label>Nume de utilizator
+          <input id="username" autocomplete="username"
+          required minlength="3" maxlength="20"
+          placeholder="ex. alex_live">
+        </label>
+
+        <label id="emailLabel" class="hidden">Adresă Gmail / email
+          <input id="email" type="email" autocomplete="email"
+          placeholder="nume@gmail.com">
+        </label>
+
+        <label>Parolă
+          <input id="password" type="password"
+          autocomplete="current-password"
+          required minlength="6"
+          placeholder="Minimum 6 caractere">
+        </label>
+
+        <button type="submit" class="primary wide" id="authSubmit">
+          Intră în cont <span>→</span>
+        </button>
+
+        <div class="auth-extra" id="forgotArea">
+          <button type="button" id="forgotButton">Am uitat parola</button>
+        </div>
+
+        <p id="authError" class="error"></p>
+      </form>
+
+      <div class="auth-divider">SAU</div>
+
+      <div id="googleButton" class="google-button">
+        Continuă cu Google
+      </div>
+      <p id="googleError" class="error"></p>
     </div>
-    <form id="authForm">
-      <label>Nume de utilizator
-        <input id="username" autocomplete="username" required minlength="3" placeholder="ex. alex_live">
+
+    <form id="forgotForm" class="hidden">
+      <h3>Recuperare parolă</h3>
+      <p>Introdu adresa de email asociată contului.</p>
+      <label>Adresa de email
+        <input id="forgotEmail" type="email" required
+        autocomplete="email" placeholder="nume@gmail.com">
       </label>
-      <label>Parolă
-        <input id="password" type="password" autocomplete="current-password" required minlength="6" placeholder="Minimum 6 caractere">
-      </label>
-      <button class="primary wide" id="authSubmit">Intră în cont <span>→</span></button>
-      <p id="authError" class="error"></p>
+      <button type="submit" class="primary wide">Trimite linkul</button>
+      <p id="forgotMessage" class="error"></p>
+      <button type="button" class="text-button" id="backToLogin">
+        Înapoi la autentificare
+      </button>
     </form>
-    <small class="muted">Conturile sunt salvate pe serverul pe care îl pornești.</small>
+
+    <form id="resetForm" class="hidden">
+      <h3>Setează o parolă nouă</h3>
+      <label>Parolă nouă
+        <input id="newPassword" type="password"
+        minlength="6" required autocomplete="new-password">
+      </label>
+      <button type="submit" class="primary wide">Schimbă parola</button>
+      <p id="resetMessage" class="error"></p>
+    </form>
+
+    <small class="muted">
+      Conturile sunt salvate securizat pe server.
+    </small>
   </div>
 </section>
 
@@ -112,7 +180,6 @@
       <h3>⚔️ DUEL LIVE</h3>
       <span id="battleTimer">02:00</span>
     </div>
-
     <div class="battle-score">
       <div class="battle-team red-team">
         <h3 id="redHost">🔴 Echipa roșie</h3>
@@ -123,30 +190,25 @@
         <strong id="blueScore">0</strong>
       </div>
     </div>
-
     <div id="battleInviteArea">
       <select id="battleTarget">
         <option value="">Alege un LIVE pentru duel</option>
       </select>
       <button id="battleInvite" class="primary wide">Invită la duel</button>
     </div>
-
     <div id="battleAcceptArea" class="hidden">
       <p id="battleInvitationText"></p>
       <button id="battleAccept" class="primary wide">Acceptă duelul</button>
     </div>
-
     <div class="battle-gifts">
       <button data-gift="rose" data-team="red">🌹 10</button>
       <button data-gift="heart" data-team="red">❤️ 20</button>
       <button data-gift="diamond" data-team="blue">💎 50</button>
       <button data-gift="crown" data-team="blue">👑 100</button>
     </div>
-
     <h3 id="battleResult"></h3>
   </div>
 
-  <!-- STUDIO GAZDA -->
   <div id="studio" class="studio hidden">
     <div class="panel-head">
       <div>
@@ -159,11 +221,9 @@
     <div class="studio-grid">
       <div class="video-wrap">
         <video id="localVideo" autoplay muted playsinline></video>
-
         <div id="livePoints" class="live-points">
           ⭐ Puncte LIVE: <span id="livePointsTotal">0</span>
         </div>
-
         <div id="guestVideos" class="guest-videos"></div>
         <div id="guestRequests" class="guest-requests"></div>
         <div class="camera-message" id="cameraMessage">Camera se pregătește…</div>
@@ -175,18 +235,19 @@
         <h3>Chat LIVE</h3>
         <div id="messages" class="messages"></div>
         <form id="chatForm">
-          <input id="chatInput" maxlength="300" placeholder="Scrie un mesaj..." autocomplete="off">
+          <input id="chatInput" maxlength="300"
+          placeholder="Scrie un mesaj..." autocomplete="off">
           <button class="primary">➤</button>
         </form>
         <label class="overlay-control">
           Text pe cameră
-          <input id="overlayInput" maxlength="80" placeholder="Mesaj afișat peste video">
+          <input id="overlayInput" maxlength="80"
+          placeholder="Mesaj afișat peste video">
         </label>
       </div>
     </div>
   </div>
 
-  <!-- SPECTATOR -->
   <div id="viewer" class="studio hidden">
     <div class="panel-head">
       <div>
@@ -209,19 +270,20 @@
     <div class="studio-grid">
       <div class="video-wrap">
         <video id="remoteVideo" autoplay playsinline></video>
-
         <div id="viewerLivePoints" class="live-points">
           ⭐ Puncte LIVE: <span id="viewerLivePointsTotal">0</span>
         </div>
-
-        <div id="viewerMessage" class="camera-message">Se conectează la transmisie…</div>
+        <div id="viewerMessage" class="camera-message">
+          Se conectează la transmisie…
+        </div>
       </div>
 
       <div class="chat panel">
         <h3>Chat LIVE</h3>
         <div id="viewerMessages" class="messages"></div>
         <form id="viewerChatForm">
-          <input id="viewerChatInput" maxlength="300" placeholder="Scrie un mesaj..." autocomplete="off">
+          <input id="viewerChatInput" maxlength="300"
+          placeholder="Scrie un mesaj..." autocomplete="off">
           <button class="primary">➤</button>
         </form>
       </div>
@@ -249,4 +311,3 @@ if ('serviceWorker' in navigator) {
 </script>
 </body>
 </html>
-
