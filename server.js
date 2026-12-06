@@ -45,19 +45,14 @@ async function initDB() {
   `);
 
   await pool.query(`
-    ALTER TABLE users
-    ADD COLUMN IF NOT EXISTS email VARCHAR(255)
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(255)
   `);
   await pool.query(`
-    ALTER TABLE users
-    ADD COLUMN IF NOT EXISTS reset_token TEXT
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token TEXT
   `);
   await pool.query(`
-    ALTER TABLE users
-    ADD COLUMN IF NOT EXISTS reset_expires TIMESTAMPTZ
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_expires TIMESTAMPTZ
   `);
-
-  // Permite conturi Google fără parolă locală.
   await pool.query(`
     ALTER TABLE users ALTER COLUMN password DROP NOT NULL
   `);
@@ -97,7 +92,6 @@ async function sendResetEmail(email, username, token) {
     html: `
       <h2>SOCIAL LIVE TRA LA LA</h2>
       <p>Salut ${username}!</p>
-      <p>Apasă pe link pentru a schimba parola:</p>
       <p><a href="${resetUrl}">Schimbă parola</a></p>
       <p>Linkul expiră în 30 de minute.</p>
     `
@@ -178,7 +172,7 @@ app.get('/healthz', async (req, res) => {
   }
 });
 
-// ÎNREGISTRARE CU EMAIL ȘI PAROLĂ
+// ÎNREGISTRARE
 app.post('/api/register', async (req, res) => {
   try {
     const username = String(req.body.username || '').trim();
@@ -234,7 +228,7 @@ app.post('/api/register', async (req, res) => {
   }
 });
 
-// LOGIN CU NUME DE UTILIZATOR SAU EMAIL
+// LOGIN CU NUME SAU EMAIL
 app.post('/api/login', async (req, res) => {
   try {
     const login = String(
@@ -303,7 +297,6 @@ app.post('/api/auth/google', async (req, res) => {
     if (!user) {
       let username = makeUsername(email);
 
-      // Evită coliziunea numelui generat.
       for (let attempt = 0; attempt < 5; attempt++) {
         const exists = await pool.query(
           'SELECT id FROM users WHERE username_lower = $1',
@@ -313,14 +306,12 @@ app.post('/api/auth/google', async (req, res) => {
         username = makeUsername(email);
       }
 
-      const id = crypto.randomUUID();
-
       result = await pool.query(
         `INSERT INTO users
          (id, username, username_lower, password, email)
          VALUES ($1, $2, $3, NULL, $4)
          RETURNING id, username, email, created_at`,
-        [id, username, username.toLowerCase(), email]
+        [crypto.randomUUID(), username, username.toLowerCase(), email]
       );
 
       user = result.rows[0];
@@ -372,7 +363,7 @@ app.get('/api/users', auth, async (req, res) => {
   }
 });
 
-// CERERE RECUPERARE PAROLĂ
+// RECUPERARE PAROLĂ
 app.post('/api/forgot-password', async (req, res) => {
   try {
     const email = String(req.body.email || '').trim().toLowerCase();
@@ -402,13 +393,6 @@ app.post('/api/forgot-password', async (req, res) => {
     }
 
     const user = result.rows[0];
-
-    if (!user.email) {
-      return res.json({
-        message: 'Dacă emailul este înregistrat, vei primi un link de recuperare.'
-      });
-    }
-
     const token = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     const expires = new Date(Date.now() + 30 * 60 * 1000);
@@ -420,7 +404,6 @@ app.post('/api/forgot-password', async (req, res) => {
     );
 
     await sendResetEmail(user.email, user.username, token);
-
     res.json({ message: 'Emailul de recuperare a fost trimis.' });
   } catch (error) {
     console.error('Forgot password error:', error);
@@ -478,9 +461,10 @@ app.post('/api/reset-password', async (req, res) => {
   }
 });
 
-// LIVE, CADOURI ȘI DUELURI
+// LIVE, INVITAȚI, CADOURI ȘI DUELURI
 const liveRooms = new Map();
 const battles = new Map();
+const MAX_GUESTS = 5;
 
 const giftValues = {
   rose: { label: '🌹 Trandafir', points: 10 },
@@ -488,6 +472,38 @@ const giftValues = {
   diamond: { label: '💎 Diamant', points: 50 },
   crown: { label: '👑 Coroană', points: 100 }
 };
+
+function removePendingForSocket(room, socketId) {
+  for (const [requestId, request] of room.pendingGuestRequests) {
+    if (request.socketId === socketId) {
+      room.pendingGuestRequests.delete(requestId);
+    }
+  }
+}
+
+function finishBattle(room) {
+  if (!room || !room.battleId) return;
+
+  const battle = battles.get(room.battleId);
+  if (!battle) return;
+
+  if (battle.timer) clearTimeout(battle.timer);
+
+  io.emit('battle:ended', {
+    battleId: battle.id,
+    winner: 'Duel întrerupt',
+    redScore: battle.redScore,
+    blueScore: battle.blueScore
+  });
+
+  const redRoom = liveRooms.get(battle.redLiveId);
+  const blueRoom = liveRooms.get(battle.blueLiveId);
+
+  if (redRoom) delete redRoom.battleId;
+  if (blueRoom) delete blueRoom.battleId;
+
+  battles.delete(battle.id);
+}
 
 // AUTENTIFICARE SOCKET.IO
 io.use((socket, next) => {
@@ -510,9 +526,11 @@ io.on('connection', socket => {
       viewers: room.viewers.size,
       points: room.points || 0
     }));
+
     socket.emit('live:list', list);
   });
 
+  // PORNIRE LIVE
   socket.on('live:start', () => {
     const existing = Array.from(liveRooms.values())
       .find(room => room.hostId === socket.user.id);
@@ -527,6 +545,8 @@ io.on('connection', socket => {
       host: socket.user.username,
       startedAt: new Date().toISOString(),
       viewers: new Set(),
+      guests: new Map(),
+      pendingGuestRequests: new Map(),
       hostSocket: socket.id,
       points: 0
     };
@@ -548,11 +568,16 @@ io.on('connection', socket => {
     });
   });
 
+  // INTRARE CA SPECTATOR
   socket.on('live:join', ({ roomId } = {}) => {
     const room = liveRooms.get(roomId);
 
     if (!room) {
       return socket.emit('app:error', 'Acest LIVE nu mai este disponibil.');
+    }
+
+    if (room.hostId === socket.user.id) {
+      return socket.emit('app:error', 'Ești deja gazda acestui LIVE.');
     }
 
     room.viewers.add(socket.id);
@@ -573,18 +598,283 @@ io.on('connection', socket => {
     io.emit('live:changed');
   });
 
+  // CERERE DE A INTRA ÎN LIVE CA INVITAT
+  socket.on('live:request-join', ({ roomId } = {}) => {
+    const room = liveRooms.get(roomId);
+
+    if (!room) {
+      return socket.emit('app:error', 'LIVE-ul nu mai este disponibil.');
+    }
+
+    if (room.hostId === socket.user.id) {
+      return socket.emit('app:error', 'Ești gazda LIVE-ului.');
+    }
+
+    if (!room.viewers.has(socket.id)) {
+      return socket.emit('app:error', 'Intră mai întâi în LIVE ca spectator.');
+    }
+
+    if (room.guests.has(socket.id)) {
+      return socket.emit('app:error', 'Ești deja invitat în acest LIVE.');
+    }
+
+    const alreadyPending = Array.from(room.pendingGuestRequests.values())
+      .some(request => request.socketId === socket.id);
+
+    if (alreadyPending) {
+      return socket.emit('app:error', 'Cererea ta este deja trimisă.');
+    }
+
+    if (room.guests.size >= MAX_GUESTS) {
+      return socket.emit('app:error', 'LIVE-ul are deja 5 invitați.');
+    }
+
+    const requestId = crypto.randomUUID();
+
+    room.pendingGuestRequests.set(requestId, {
+      socketId: socket.id,
+      username: socket.user.username,
+      createdAt: Date.now()
+    });
+
+    io.to(room.hostSocket).emit('live:join-request', {
+      requestId,
+      guestId: socket.id,
+      username: socket.user.username
+    });
+
+    socket.emit('live:request-sent', {
+      message: 'Cererea a fost trimisă gazdei.'
+    });
+  });
+
+  // GAZDA ACCEPTĂ SAU REFUZĂ CEREREA
+  socket.on('live:join-response', ({ roomId, requestId, accepted } = {}) => {
+    const room = liveRooms.get(roomId);
+
+    if (!room || room.hostSocket !== socket.id ||
+        room.hostId !== socket.user.id) {
+      return socket.emit('app:error', 'Nu ai permisiunea să accepți cererea.');
+    }
+
+    const request = room.pendingGuestRequests.get(requestId);
+
+    if (!request) {
+      return socket.emit('app:error', 'Cererea nu mai este valabilă.');
+    }
+
+    room.pendingGuestRequests.delete(requestId);
+
+    const guestSocket = io.sockets.sockets.get(request.socketId);
+
+    if (!guestSocket || !room.viewers.has(request.socketId)) {
+      return socket.emit('app:error', 'Utilizatorul nu mai este în LIVE.');
+    }
+
+    if (!accepted) {
+      guestSocket.emit('live:join-response', {
+        accepted: false,
+        message: 'Gazda a refuzat cererea.'
+      });
+      return;
+    }
+
+    if (room.guests.size >= MAX_GUESTS) {
+      guestSocket.emit('live:join-response', {
+        accepted: false,
+        message: 'Numărul maxim de 5 invitați a fost atins.'
+      });
+      return;
+    }
+
+    room.guests.set(request.socketId, {
+      username: request.username,
+      joinedAt: Date.now()
+    });
+
+    guestSocket.data.guestRoom = room.id;
+
+    guestSocket.emit('live:join-response', {
+      accepted: true,
+      roomId: room.id,
+      hostSocket: room.hostSocket,
+      message: 'Gazda a acceptat cererea.'
+    });
+
+    socket.emit('live:guest-added', {
+      guestId: request.socketId,
+      username: request.username
+    });
+
+    io.to(room.id).emit('live:guest-count', {
+      count: room.guests.size,
+      maximum: MAX_GUESTS
+    });
+  });
+
+  // INVITATUL PLEACĂ DIN CAMERA VIDEO
+  socket.on('live:leave-guest', ({ roomId } = {}) => {
+    const id = roomId || socket.data.guestRoom;
+    const room = liveRooms.get(id);
+
+    if (!room || !room.guests.has(socket.id)) return;
+
+    room.guests.delete(socket.id);
+    socket.data.guestRoom = null;
+
+    io.to(room.hostSocket).emit('live:guest-left', {
+      guestId: socket.id
+    });
+
+    socket.emit('live:guest-removed', {
+      guestId: socket.id
+    });
+
+    io.to(room.id).emit('live:guest-count', {
+      count: room.guests.size,
+      maximum: MAX_GUESTS
+    });
+  });
+
+  // GAZDA ELIMINĂ UN INVITAT
+  socket.on('live:remove-guest', ({ roomId, guestId } = {}) => {
+    const room = liveRooms.get(roomId);
+
+    if (!room || room.hostSocket !== socket.id ||
+        room.hostId !== socket.user.id) {
+      return socket.emit('app:error', 'Nu poți elimina invitați din acest LIVE.');
+    }
+
+    if (!room.guests.has(guestId)) return;
+
+    room.guests.delete(guestId);
+
+    const guestSocket = io.sockets.sockets.get(guestId);
+
+    if (guestSocket) {
+      guestSocket.data.guestRoom = null;
+      guestSocket.emit('live:guest-removed', {
+        guestId,
+        message: 'Gazda te-a eliminat din camera video.'
+      });
+    }
+
+    socket.emit('live:guest-left', { guestId });
+
+    io.to(room.id).emit('live:guest-count', {
+      count: room.guests.size,
+      maximum: MAX_GUESTS
+    });
+  });
+
+  // SEMNALIZARE VIDEO: INVITAT CĂTRE GAZDĂ
+  socket.on('guest:rtc-offer', ({ roomId, offer } = {}) => {
+    const room = liveRooms.get(roomId);
+
+    if (!room || !room.guests.has(socket.id) || !offer) return;
+
+    io.to(room.hostSocket).emit('guest:rtc-offer', {
+      from: socket.id,
+      username: socket.user.username,
+      offer
+    });
+  });
+
+  // SEMNALIZARE VIDEO: GAZDĂ CĂTRE INVITAT
+  socket.on('guest:rtc-answer', ({ roomId, to, answer } = {}) => {
+    const room = liveRooms.get(roomId);
+
+    if (!room || room.hostSocket !== socket.id ||
+        !room.guests.has(to) || !answer) return;
+
+    io.to(to).emit('guest:rtc-answer', {
+      from: socket.id,
+      answer
+    });
+  });
+
+  // ICE DE LA INVITAT CĂTRE GAZDĂ
+  socket.on('guest:rtc-ice', ({ roomId, candidate } = {}) => {
+    const room = liveRooms.get(roomId);
+
+    if (!room || !room.guests.has(socket.id) || !candidate) return;
+
+    io.to(room.hostSocket).emit('guest:rtc-ice', {
+      from: socket.id,
+      candidate
+    });
+  });
+
+  // ICE DE LA GAZDĂ CĂTRE INVITAT
+  socket.on('guest:host-ice', ({ roomId, to, candidate } = {}) => {
+    const room = liveRooms.get(roomId);
+
+    if (!room || room.hostSocket !== socket.id ||
+        !room.guests.has(to) || !candidate) return;
+
+    io.to(to).emit('guest:rtc-ice', {
+      from: socket.id,
+      candidate
+    });
+  });
+
+  // RTC NORMAL PENTRU SPECTATORI
   socket.on('rtc:offer', ({ to, offer } = {}) => {
-    if (to && offer) io.to(to).emit('rtc:offer', { from: socket.id, offer });
+    if (!to || !offer) return;
+
+    const room = Array.from(liveRooms.values())
+      .find(item => item.hostSocket === socket.id &&
+        item.viewers.has(to));
+
+    if (room) {
+      io.to(to).emit('rtc:offer', { from: socket.id, offer });
+    }
   });
 
   socket.on('rtc:answer', ({ to, answer } = {}) => {
-    if (to && answer) io.to(to).emit('rtc:answer', { from: socket.id, answer });
+    if (!to || !answer) return;
+
+    const room = Array.from(liveRooms.values())
+      .find(item => item.hostSocket === to &&
+        item.viewers.has(socket.id));
+
+    if (room) {
+      io.to(to).emit('rtc:answer', { from: socket.id, answer });
+    }
   });
 
   socket.on('rtc:ice', ({ to, candidate } = {}) => {
-    if (to && candidate) io.to(to).emit('rtc:ice', { from: socket.id, candidate });
+    if (!to || !candidate) return;
+
+    const room = Array.from(liveRooms.values())
+      .find(item =>
+        (item.hostSocket === socket.id && item.viewers.has(to)) ||
+        (item.hostSocket === to && item.viewers.has(socket.id))
+      );
+
+    if (room) {
+      io.to(to).emit('rtc:ice', {
+        from: socket.id,
+        candidate
+      });
+      return;
+    }
+
+    // Compatibilitate pentru conexiunea gazdă-invitat.
+    const guestRoom = Array.from(liveRooms.values())
+      .find(item =>
+        item.hostSocket === socket.id && item.guests.has(to)
+      );
+
+    if (guestRoom) {
+      io.to(to).emit('guest:rtc-ice', {
+        from: socket.id,
+        candidate
+      });
+    }
   });
 
+  // CADOURI
   socket.on('live:gift', ({ roomId, gift } = {}) => {
     const room = liveRooms.get(roomId);
     const item = giftValues[gift];
@@ -609,6 +899,7 @@ io.on('connection', socket => {
     });
   });
 
+  // CHAT
   socket.on('chat:send', ({ roomId, text } = {}) => {
     const room = liveRooms.get(roomId);
     const message = String(text || '').trim().slice(0, 300);
@@ -623,6 +914,7 @@ io.on('connection', socket => {
     });
   });
 
+  // INVITAȚIE DUEL
   socket.on('battle:invite', ({ targetLiveId } = {}) => {
     const myLive = Array.from(liveRooms.values())
       .find(room => room.hostId === socket.user.id);
@@ -631,14 +923,17 @@ io.on('connection', socket => {
     if (!myLive || !targetLive) {
       return socket.emit('app:error', 'LIVE-ul nu este disponibil.');
     }
+
     if (myLive.hostId === targetLive.hostId) {
       return socket.emit('app:error', 'Nu poți să te inviți singur.');
     }
+
     if (myLive.battleId || targetLive.battleId) {
       return socket.emit('app:error', 'Un LIVE este deja într-un duel.');
     }
 
     const battleId = crypto.randomUUID();
+
     const battle = {
       id: battleId,
       redLiveId: myLive.id,
@@ -666,11 +961,13 @@ io.on('connection', socket => {
     });
   });
 
+  // ACCEPTARE DUEL
   socket.on('battle:accept', ({ battleId } = {}) => {
     const battle = battles.get(battleId);
     if (!battle || battle.status !== 'pending') return;
 
     const myLive = liveRooms.get(battle.blueLiveId);
+
     if (!myLive || myLive.hostId !== socket.user.id) {
       return socket.emit('app:error', 'Nu poți accepta acest duel.');
     }
@@ -707,12 +1004,15 @@ io.on('connection', socket => {
 
       const redRoom = liveRooms.get(battle.redLiveId);
       const blueRoom = liveRooms.get(battle.blueLiveId);
+
       if (redRoom) delete redRoom.battleId;
       if (blueRoom) delete blueRoom.battleId;
+
       battles.delete(battleId);
     }, 120000);
   });
 
+  // CADOURI ÎN DUEL
   socket.on('battle:gift', ({ battleId, team, gift } = {}) => {
     const battle = battles.get(battleId);
     if (!battle || battle.status !== 'active') return;
@@ -736,58 +1036,50 @@ io.on('connection', socket => {
     });
   });
 
+  // OPRIRE LIVE
   socket.on('live:stop', ({ roomId } = {}) => {
     const id = roomId || socket.data.liveId;
     const room = liveRooms.get(id);
 
     if (!room || room.hostId !== socket.user.id) return;
 
-    liveRooms.delete(id);
-
-    if (room.battleId) {
-      const battle = battles.get(room.battleId);
-      if (battle) {
-        if (battle.timer) clearTimeout(battle.timer);
-        io.emit('battle:ended', {
-          battleId: battle.id,
-          winner: 'Duel întrerupt',
-          redScore: battle.redScore,
-          blueScore: battle.blueScore
-        });
-        battles.delete(battle.id);
-      }
-    }
+    finishBattle(room);
 
     io.to(id).emit('live:ended');
+    liveRooms.delete(id);
     io.in(id).socketsLeave(id);
+
     socket.data.liveId = null;
     io.emit('live:changed');
   });
 
+  // DECONECTARE
   socket.on('disconnect', () => {
     for (const room of liveRooms.values()) {
       if (room.viewers.delete(socket.id)) {
+        removePendingForSocket(room, socket.id);
         io.emit('live:changed');
       }
 
+      if (room.guests.has(socket.id)) {
+        room.guests.delete(socket.id);
+
+        io.to(room.hostSocket).emit('live:guest-left', {
+          guestId: socket.id
+        });
+
+        io.to(room.id).emit('live:guest-count', {
+          count: room.guests.size,
+          maximum: MAX_GUESTS
+        });
+      }
+
+      removePendingForSocket(room, socket.id);
+
       if (room.hostSocket === socket.id) {
+        finishBattle(room);
         liveRooms.delete(room.id);
         io.to(room.id).emit('live:ended');
-
-        if (room.battleId) {
-          const battle = battles.get(room.battleId);
-          if (battle) {
-            if (battle.timer) clearTimeout(battle.timer);
-            io.emit('battle:ended', {
-              battleId: battle.id,
-              winner: 'Duel întrerupt',
-              redScore: battle.redScore,
-              blueScore: battle.blueScore
-            });
-            battles.delete(battle.id);
-          }
-        }
-
         io.emit('live:changed');
       }
     }
