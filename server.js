@@ -1,4 +1,3 @@
-
 const express = require('express');
 const http = require('http');
 const path = require('path');
@@ -30,6 +29,7 @@ const pool = new Pool({
 
 app.use(express.json({ limit: '1mb' }));
 
+// BAZA DE DATE
 async function initDB() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
@@ -60,6 +60,7 @@ async function initDB() {
   console.log('Baza de date este pregătită.');
 }
 
+// EMAIL
 let transporter = null;
 
 if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
@@ -172,7 +173,7 @@ app.get('/healthz', async (req, res) => {
   }
 });
 
-// ÎNREGISTRARE
+// ÎNREGISTRARE CONT
 app.post('/api/register', async (req, res) => {
   try {
     const username = String(req.body.username || '').trim();
@@ -302,6 +303,7 @@ app.post('/api/auth/google', async (req, res) => {
           'SELECT id FROM users WHERE username_lower = $1',
           [username.toLowerCase()]
         );
+
         if (!exists.rows.length) break;
         username = makeUsername(email);
       }
@@ -461,9 +463,14 @@ app.post('/api/reset-password', async (req, res) => {
   }
 });
 
-// LIVE, INVITAȚI, CADOURI ȘI DUELURI
+// ======================================
+// LIVE, INVITAȚII, CADOURI ȘI DUELURI
+// ======================================
+
 const liveRooms = new Map();
 const battles = new Map();
+const onlineUsers = new Map();
+
 const MAX_GUESTS = 5;
 
 const giftValues = {
@@ -473,12 +480,63 @@ const giftValues = {
   crown: { label: '👑 Coroană', points: 100 }
 };
 
+// UTILIZATORI CONECTAȚI
+function addOnlineUser(userId, socketId) {
+  if (!onlineUsers.has(userId)) {
+    onlineUsers.set(userId, new Set());
+  }
+
+  onlineUsers.get(userId).add(socketId);
+}
+
+function removeOnlineUser(userId, socketId) {
+  const sockets = onlineUsers.get(userId);
+  if (!sockets) return;
+
+  sockets.delete(socketId);
+
+  if (sockets.size === 0) {
+    onlineUsers.delete(userId);
+  }
+}
+
+function getOnlineSocket(userId) {
+  const sockets = onlineUsers.get(userId);
+  if (!sockets || sockets.size === 0) return null;
+
+  for (const socketId of sockets) {
+    const found = io.sockets.sockets.get(socketId);
+    if (found) return found;
+  }
+
+  return null;
+}
+
 function removePendingForSocket(room, socketId) {
   for (const [requestId, request] of room.pendingGuestRequests) {
     if (request.socketId === socketId) {
       room.pendingGuestRequests.delete(requestId);
     }
   }
+
+  for (const [invitationId, invitation] of room.pendingInvitations) {
+    if (invitation.socketId === socketId) {
+      room.pendingInvitations.delete(invitationId);
+    }
+  }
+}
+
+function guestSlotsUsed(room) {
+  return room.guests.size +
+    room.pendingGuestRequests.size +
+    room.pendingInvitations.size;
+}
+
+function sendGuestCount(room) {
+  io.to(room.id).emit('live:guest-count', {
+    count: room.guests.size,
+    maximum: MAX_GUESTS
+  });
 }
 
 function finishBattle(room) {
@@ -510,6 +568,7 @@ io.use((socket, next) => {
   try {
     const token = socket.handshake.auth &&
       socket.handshake.auth.token;
+
     socket.user = jwt.verify(token, SECRET);
     next();
   } catch {
@@ -518,13 +577,21 @@ io.use((socket, next) => {
 });
 
 io.on('connection', socket => {
+  addOnlineUser(socket.user.id, socket.id);
+
+  socket.data.liveId = null;
+  socket.data.viewing = null;
+  socket.data.guestRoom = null;
+
+  // LISTA LIVE-URILOR
   socket.on('live:list', () => {
     const list = Array.from(liveRooms.values()).map(room => ({
       id: room.id,
       host: room.host,
       startedAt: room.startedAt,
       viewers: room.viewers.size,
-      points: room.points || 0
+      points: room.points || 0,
+      guests: room.guests.size
     }));
 
     socket.emit('live:list', list);
@@ -547,6 +614,7 @@ io.on('connection', socket => {
       viewers: new Set(),
       guests: new Map(),
       pendingGuestRequests: new Map(),
+      pendingInvitations: new Map(),
       hostSocket: socket.id,
       points: 0
     };
@@ -556,6 +624,7 @@ io.on('connection', socket => {
     socket.data.liveId = room.id;
 
     io.emit('live:changed');
+
     socket.emit('live:started', {
       id: room.id,
       totalPoints: room.points
@@ -580,6 +649,12 @@ io.on('connection', socket => {
       return socket.emit('app:error', 'Ești deja gazda acestui LIVE.');
     }
 
+    if (socket.data.viewing && socket.data.viewing !== roomId) {
+      const previous = liveRooms.get(socket.data.viewing);
+      if (previous) previous.viewers.delete(socket.id);
+      socket.leave(socket.data.viewing);
+    }
+
     room.viewers.add(socket.id);
     socket.join(roomId);
     socket.data.viewing = roomId;
@@ -598,7 +673,7 @@ io.on('connection', socket => {
     io.emit('live:changed');
   });
 
-  // CERERE DE A INTRA ÎN LIVE CA INVITAT
+  // CERERE DE INTRARE CA INVITAT
   socket.on('live:request-join', ({ roomId } = {}) => {
     const room = liveRooms.get(roomId);
 
@@ -625,8 +700,8 @@ io.on('connection', socket => {
       return socket.emit('app:error', 'Cererea ta este deja trimisă.');
     }
 
-    if (room.guests.size >= MAX_GUESTS) {
-      return socket.emit('app:error', 'LIVE-ul are deja 5 invitați.');
+    if (guestSlotsUsed(room) >= MAX_GUESTS) {
+      return socket.emit('app:error', 'LIVE-ul are deja 5 locuri ocupate sau rezervate.');
     }
 
     const requestId = crypto.randomUUID();
@@ -648,7 +723,7 @@ io.on('connection', socket => {
     });
   });
 
-  // GAZDA ACCEPTĂ SAU REFUZĂ CEREREA
+  // GAZDA ACCEPTĂ SAU REFUZĂ CEREREA SPECTATORULUI
   socket.on('live:join-response', ({ roomId, requestId, accepted } = {}) => {
     const room = liveRooms.get(roomId);
 
@@ -706,10 +781,185 @@ io.on('connection', socket => {
       username: request.username
     });
 
-    io.to(room.id).emit('live:guest-count', {
-      count: room.guests.size,
-      maximum: MAX_GUESTS
+    sendGuestCount(room);
+  });
+
+  // GAZDA INVITĂ DIRECT UN UTILIZATOR
+  socket.on('live:invite-user', ({ roomId, userId } = {}) => {
+    const room = liveRooms.get(roomId);
+
+    if (!room || room.hostSocket !== socket.id ||
+        room.hostId !== socket.user.id) {
+      return socket.emit('app:error', 'Doar gazda poate invita utilizatori.');
+    }
+
+    if (!userId || userId === socket.user.id) {
+      return socket.emit('app:error', 'Nu te poți invita pe tine însuți.');
+    }
+
+    if (guestSlotsUsed(room) >= MAX_GUESTS) {
+      return socket.emit('app:error', 'Ai atins limita de 5 invitați.');
+    }
+
+    const target = getOnlineSocket(userId);
+
+    if (!target) {
+      return socket.emit('live:invite-result', {
+        success: false,
+        userId,
+        message: 'Acest utilizator nu este conectat acum.'
+      });
+    }
+
+    if (room.guests.has(target.id)) {
+      return socket.emit('live:invite-result', {
+        success: false,
+        userId,
+        message: 'Acest utilizator este deja invitat.'
+      });
+    }
+
+    const alreadyInvited = Array.from(room.pendingInvitations.values())
+      .some(invitation => invitation.userId === userId);
+
+    if (alreadyInvited) {
+      return socket.emit('live:invite-result', {
+        success: false,
+        userId,
+        message: 'Invitația a fost deja trimisă.'
+      });
+    }
+
+    const invitationId = crypto.randomUUID();
+
+    room.pendingInvitations.set(invitationId, {
+      invitationId,
+      socketId: target.id,
+      userId,
+      username: target.user.username,
+      createdAt: Date.now()
     });
+
+    target.emit('live:guest-invitation', {
+      invitationId,
+      roomId: room.id,
+      host: room.host,
+      hostSocket: room.hostSocket,
+      message: `${room.host} te invită să intri în LIVE.`
+    });
+
+    socket.emit('live:invite-result', {
+      success: true,
+      userId,
+      username: target.user.username,
+      invitationId,
+      message: `Invitația a fost trimisă către ${target.user.username}.`
+    });
+
+    // Expiră invitația după 30 de secunde.
+    setTimeout(() => {
+      const currentRoom = liveRooms.get(room.id);
+      if (!currentRoom) return;
+
+      const pending = currentRoom.pendingInvitations.get(invitationId);
+      if (!pending) return;
+
+      currentRoom.pendingInvitations.delete(invitationId);
+
+      const invitedSocket = io.sockets.sockets.get(pending.socketId);
+
+      if (invitedSocket) {
+        invitedSocket.emit('live:invitation-expired', {
+          invitationId,
+          message: 'Invitația a expirat.'
+        });
+      }
+
+      io.to(currentRoom.hostSocket).emit('live:invite-result', {
+        success: false,
+        userId,
+        message: 'Invitația a expirat.'
+      });
+    }, 30000);
+  });
+
+  // UTILIZATORUL ACCEPTĂ SAU REFUZĂ INVITAȚIA DIRECTĂ
+  socket.on('live:invitation-response', ({
+    roomId,
+    invitationId,
+    accepted
+  } = {}) => {
+    const room = liveRooms.get(roomId);
+
+    if (!room) {
+      return socket.emit('app:error', 'LIVE-ul nu mai este disponibil.');
+    }
+
+    const invitation = room.pendingInvitations.get(invitationId);
+
+    if (!invitation ||
+        invitation.socketId !== socket.id ||
+        invitation.userId !== socket.user.id) {
+      return socket.emit('app:error', 'Invitația nu mai este valabilă.');
+    }
+
+    room.pendingInvitations.delete(invitationId);
+
+    if (!accepted) {
+      io.to(room.hostSocket).emit('live:invitation-declined', {
+        userId: socket.user.id,
+        username: socket.user.username
+      });
+
+      socket.emit('live:invitation-response-result', {
+        accepted: false,
+        message: 'Ai refuzat invitația.'
+      });
+
+      return;
+    }
+
+    if (room.guests.size >= MAX_GUESTS) {
+      socket.emit('live:invitation-response-result', {
+        accepted: false,
+        message: 'LIVE-ul are deja 5 invitați.'
+      });
+
+      return;
+    }
+
+    // Invitatul este adăugat în LIVE fără să fie nevoie
+    // să oprească transmisia video a gazdei.
+    room.guests.set(socket.id, {
+      username: socket.user.username,
+      joinedAt: Date.now()
+    });
+
+    room.viewers.add(socket.id);
+    socket.join(room.id);
+
+    socket.data.viewing = room.id;
+    socket.data.guestRoom = room.id;
+
+    socket.emit('live:join-response', {
+      accepted: true,
+      roomId: room.id,
+      hostSocket: room.hostSocket,
+      message: 'Ai acceptat invitația. Pornește camera și microfonul.'
+    });
+
+    io.to(room.hostSocket).emit('live:guest-added', {
+      guestId: socket.id,
+      username: socket.user.username
+    });
+
+    io.to(room.hostSocket).emit('live:invitation-accepted', {
+      guestId: socket.id,
+      username: socket.user.username
+    });
+
+    sendGuestCount(room);
+    io.emit('live:changed');
   });
 
   // INVITATUL PLEACĂ DIN CAMERA VIDEO
@@ -730,10 +980,7 @@ io.on('connection', socket => {
       guestId: socket.id
     });
 
-    io.to(room.id).emit('live:guest-count', {
-      count: room.guests.size,
-      maximum: MAX_GUESTS
-    });
+    sendGuestCount(room);
   });
 
   // GAZDA ELIMINĂ UN INVITAT
@@ -753,6 +1000,7 @@ io.on('connection', socket => {
 
     if (guestSocket) {
       guestSocket.data.guestRoom = null;
+
       guestSocket.emit('live:guest-removed', {
         guestId,
         message: 'Gazda te-a eliminat din camera video.'
@@ -761,13 +1009,10 @@ io.on('connection', socket => {
 
     socket.emit('live:guest-left', { guestId });
 
-    io.to(room.id).emit('live:guest-count', {
-      count: room.guests.size,
-      maximum: MAX_GUESTS
-    });
+    sendGuestCount(room);
   });
 
-  // SEMNALIZARE VIDEO: INVITAT CĂTRE GAZDĂ
+  // INVITAT CĂTRE GAZDĂ: OFERTĂ VIDEO
   socket.on('guest:rtc-offer', ({ roomId, offer } = {}) => {
     const room = liveRooms.get(roomId);
 
@@ -780,7 +1025,7 @@ io.on('connection', socket => {
     });
   });
 
-  // SEMNALIZARE VIDEO: GAZDĂ CĂTRE INVITAT
+  // GAZDĂ CĂTRE INVITAT: RĂSPUNS VIDEO
   socket.on('guest:rtc-answer', ({ roomId, to, answer } = {}) => {
     const room = liveRooms.get(roomId);
 
@@ -823,11 +1068,16 @@ io.on('connection', socket => {
     if (!to || !offer) return;
 
     const room = Array.from(liveRooms.values())
-      .find(item => item.hostSocket === socket.id &&
-        item.viewers.has(to));
+      .find(item =>
+        item.hostSocket === socket.id &&
+        item.viewers.has(to)
+      );
 
     if (room) {
-      io.to(to).emit('rtc:offer', { from: socket.id, offer });
+      io.to(to).emit('rtc:offer', {
+        from: socket.id,
+        offer
+      });
     }
   });
 
@@ -835,11 +1085,16 @@ io.on('connection', socket => {
     if (!to || !answer) return;
 
     const room = Array.from(liveRooms.values())
-      .find(item => item.hostSocket === to &&
-        item.viewers.has(socket.id));
+      .find(item =>
+        item.hostSocket === to &&
+        item.viewers.has(socket.id)
+      );
 
     if (room) {
-      io.to(to).emit('rtc:answer', { from: socket.id, answer });
+      io.to(to).emit('rtc:answer', {
+        from: socket.id,
+        answer
+      });
     }
   });
 
@@ -857,21 +1112,34 @@ io.on('connection', socket => {
         from: socket.id,
         candidate
       });
-      return;
     }
+  });
 
-    // Compatibilitate pentru conexiunea gazdă-invitat.
-    const guestRoom = Array.from(liveRooms.values())
-      .find(item =>
-        item.hostSocket === socket.id && item.guests.has(to)
-      );
+  // IEȘIRE DIN LIVE CA SPECTATOR
+  socket.on('live:leave', ({ roomId } = {}) => {
+    const id = roomId || socket.data.viewing;
+    const room = liveRooms.get(id);
 
-    if (guestRoom) {
-      io.to(to).emit('guest:rtc-ice', {
-        from: socket.id,
-        candidate
+    if (!room) return;
+
+    if (room.guests.has(socket.id)) {
+      room.guests.delete(socket.id);
+      socket.data.guestRoom = null;
+
+      io.to(room.hostSocket).emit('live:guest-left', {
+        guestId: socket.id
       });
+
+      sendGuestCount(room);
     }
+
+    room.viewers.delete(socket.id);
+    removePendingForSocket(room, socket.id);
+
+    socket.leave(id);
+    socket.data.viewing = null;
+
+    io.emit('live:changed');
   });
 
   // CADOURI
@@ -918,6 +1186,7 @@ io.on('connection', socket => {
   socket.on('battle:invite', ({ targetLiveId } = {}) => {
     const myLive = Array.from(liveRooms.values())
       .find(room => room.hostId === socket.user.id);
+
     const targetLive = liveRooms.get(targetLiveId);
 
     if (!myLive || !targetLive) {
@@ -1055,6 +1324,8 @@ io.on('connection', socket => {
 
   // DECONECTARE
   socket.on('disconnect', () => {
+    removeOnlineUser(socket.user.id, socket.id);
+
     for (const room of liveRooms.values()) {
       if (room.viewers.delete(socket.id)) {
         removePendingForSocket(room, socket.id);
@@ -1068,10 +1339,7 @@ io.on('connection', socket => {
           guestId: socket.id
         });
 
-        io.to(room.id).emit('live:guest-count', {
-          count: room.guests.size,
-          maximum: MAX_GUESTS
-        });
+        sendGuestCount(room);
       }
 
       removePendingForSocket(room, socket.id);
