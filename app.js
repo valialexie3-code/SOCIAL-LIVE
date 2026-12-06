@@ -998,7 +998,7 @@ function stopGuestCamera() {
   }
 }
 
-// LISTA LIVE
+// LISTA LIVE - BUTON DE INVITAȚIE CÂND EȘTI GAZDĂ
 
 function renderLives(lives) {
   const element = $('#liveList');
@@ -1028,9 +1028,50 @@ function renderLives(lives) {
 
     const button = document.createElement('button');
     button.className = 'join';
-    button.textContent = 'Urmărește';
-    button.disabled = live.host === (me && me.username);
-    button.onclick = () => joinLive(live.id);
+
+    if (currentLive && live.id === currentLive) {
+      button.textContent = 'LIVE-ul tău';
+      button.disabled = true;
+    } else if (currentLive) {
+      button.textContent = 'Invită în LIVE-ul meu';
+
+      button.onclick = async () => {
+        if (!socket || !socket.connected) {
+          alert('Nu ești conectat la server.');
+          return;
+        }
+
+        button.disabled = true;
+        button.textContent = 'Se trimite invitația...';
+
+        try {
+          const data = await api('/api/users');
+
+          const invitedUser = (data.users || []).find(user =>
+            String(user.username).toLowerCase() ===
+            String(live.host).toLowerCase()
+          );
+
+          if (!invitedUser) {
+            throw new Error('Nu am găsit contul acestui utilizator.');
+          }
+
+          socket.emit('live:invite-user', {
+            roomId: currentLive,
+            userId: invitedUser.id
+          });
+
+          button.textContent = 'Invitație trimisă';
+        } catch (error) {
+          alert(error.message || 'Nu am putut trimite invitația.');
+          button.disabled = false;
+          button.textContent = 'Invită în LIVE-ul meu';
+        }
+      };
+    } else {
+      button.textContent = 'Urmărește';
+      button.onclick = () => joinLive(live.id);
+    }
 
     item.append(info, button);
     element.append(item);
