@@ -169,7 +169,13 @@ app.get('/app.js', (req, res) => {
 app.get('/style.css', (req, res) =>
   res.sendFile(path.join(__dirname, 'style.css'))
 );
+app.get('/profile-feed.js', (req, res) =>
+  res.sendFile(path.join(__dirname, 'profile-feed.js'))
+);
 
+app.get('/profile-feed.css', (req, res) =>
+  res.sendFile(path.join(__dirname, 'profile-feed.css'))
+);
 app.get('/reset-password', (req, res) =>
   res.sendFile(path.join(__dirname, 'index.html'))
 );
