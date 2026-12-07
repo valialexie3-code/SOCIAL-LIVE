@@ -22,7 +22,7 @@ if (!SECRET || !process.env.DATABASE_URL) {
   console.error('Configurează JWT_SECRET și DATABASE_URL în Render.');
   process.exit(1);
 }
-
+const databaseUrl = new URL(process.env.DATABASE_URL);
 // Eliminăm parametrii SSL care pot suprascrie setarea de mai jos.
 databaseUrl.searchParams.delete('sslmode');
 databaseUrl.searchParams.delete('ssl');
