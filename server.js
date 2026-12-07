@@ -71,7 +71,7 @@ async function initDB() {
   await pool.query(`
     ALTER TABLE users ALTER COLUMN password DROP NOT NULL
   `);
-
+await mediaRouter.initMediaTables();
   console.log('Baza de date este pregătită.');
 }
 
