@@ -42,9 +42,6 @@ const databaseUrl = new URL(process.env.DATABASE_URL);
 
 app.use(express.json({ limit: '1mb' }));
 
-
-app.use(express.json({ limit: '1mb' }));
-
 // BAZA DE DATE
 async function initDB() {
   await pool.query(`
