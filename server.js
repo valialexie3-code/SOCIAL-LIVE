@@ -38,7 +38,6 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false }
 });
 
-const databaseUrl = new URL(process.env.DATABASE_URL);
 
 app.use(express.json({ limit: '1mb' }));
 
