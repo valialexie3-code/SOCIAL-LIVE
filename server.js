@@ -144,7 +144,10 @@ function auth(req, res, next) {
     });
   }
 }
+const createMediaRouter = require('./server-media');
 
+const mediaRouter = createMediaRouter({ pool, auth });
+app.use('/api', mediaRouter);
 function makeUsername(email) {
   const base = (email.split('@')[0] || 'utilizator')
     .replace(/[^a-zA-Z0-9_]/g, '')
