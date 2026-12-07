@@ -267,5 +267,16 @@
     });
   }
 
-  document.addEventListener('DOMContentLoaded', mount);
+  document.addEventListener('DOMContentLoaded', () => {
+  mount();
+
+  const appView = document.querySelector('#appView');
+
+  if (appView) {
+    new MutationObserver(mount).observe(appView, {
+      attributes: true,
+      attributeFilter: ['class']
+    });
+  }
+});
 })();
