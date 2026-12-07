@@ -1,3 +1,4 @@
+
 const express = require('express');
 const http = require('http');
 const path = require('path');
@@ -546,6 +547,7 @@ function finishBattle(room) {
   if (!battle) return;
 
   if (battle.timer) clearTimeout(battle.timer);
+  if (battle.pendingTimer) clearTimeout(battle.pendingTimer);
 
   io.emit('battle:ended', {
     battleId: battle.id,
@@ -1218,6 +1220,37 @@ io.on('connection', socket => {
     targetLive.battleId = battleId;
     myLive.battleId = battleId;
 
+    // Invitația expiră după 30 de secunde dacă nu primește răspuns.
+    battle.pendingTimer = setTimeout(() => {
+      if (battle.status !== 'pending') return;
+
+      const redRoom = liveRooms.get(battle.redLiveId);
+      const blueRoom = liveRooms.get(battle.blueLiveId);
+
+      if (redRoom) delete redRoom.battleId;
+      if (blueRoom) delete blueRoom.battleId;
+
+      battles.delete(battleId);
+
+      if (redRoom) {
+        io.to(redRoom.id).emit('battle:ended', {
+          battleId,
+          winner: 'Invitație expirată',
+          redScore: 0,
+          blueScore: 0
+        });
+      }
+
+      if (blueRoom) {
+        io.to(blueRoom.id).emit('battle:ended', {
+          battleId,
+          winner: 'Invitație expirată',
+          redScore: 0,
+          blueScore: 0
+        });
+      }
+    }, 30000);
+
     io.to(targetLive.hostSocket).emit('battle:invitation', {
       battleId,
       inviter: myLive.host,
@@ -1241,6 +1274,11 @@ io.on('connection', socket => {
       return socket.emit('app:error', 'Nu poți accepta acest duel.');
     }
 
+    if (battle.pendingTimer) {
+      clearTimeout(battle.pendingTimer);
+      battle.pendingTimer = null;
+    }
+
     battle.status = 'active';
     battle.startedAt = Date.now();
     battle.endsAt = battle.startedAt + 120000;
@@ -1257,6 +1295,7 @@ io.on('connection', socket => {
 
     battle.timer = setTimeout(() => {
       battle.status = 'finished';
+      battle.timer = null;
 
       const winner = battle.redScore > battle.blueScore
         ? battle.redHost
@@ -1279,6 +1318,44 @@ io.on('connection', socket => {
 
       battles.delete(battleId);
     }, 120000);
+  });
+
+  // REFUZARE INVITAȚIE DUEL
+  socket.on('battle:decline', ({ battleId } = {}) => {
+    const battle = battles.get(battleId);
+
+    if (!battle || battle.status !== 'pending') return;
+
+    const targetLive = liveRooms.get(battle.blueLiveId);
+
+    if (!targetLive || targetLive.hostId !== socket.user.id) {
+      return socket.emit('app:error', 'Nu poți refuza acest duel.');
+    }
+
+    if (battle.pendingTimer) {
+      clearTimeout(battle.pendingTimer);
+      battle.pendingTimer = null;
+    }
+
+    const redRoom = liveRooms.get(battle.redLiveId);
+    const blueRoom = liveRooms.get(battle.blueLiveId);
+
+    if (redRoom) delete redRoom.battleId;
+    if (blueRoom) delete blueRoom.battleId;
+
+    battles.delete(battleId);
+
+    if (redRoom) {
+      io.to(redRoom.id).emit('battle:declined', {
+        battleId,
+        message: targetLive.host + ' a refuzat invitația la duel.'
+      });
+    }
+
+    socket.emit('battle:decline-result', {
+      battleId,
+      accepted: false
+    });
   });
 
   // CADOURI ÎN DUEL
