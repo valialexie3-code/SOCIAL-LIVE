@@ -42,6 +42,21 @@ h=rep(h,'<link rel="stylesheet" href="/style.css">',
       '<link rel="stylesheet" href="/style.css">\n<link rel="stylesheet" href="/profile-feed.css">','CSS feed')
 
 a="</section>\n</main>\n\n<footer>"
+b="""  <section class="sl-social-module" aria-label="Profil și comunitate">
+    <h2>Profil și comunitate</h2>
+    <p>Publică fotografii, videoclipuri și mesaje pentru comunitate.</p>
+    <form id="socialPostForm" class="sl-composer">
+      <textarea name="body" maxlength="2000" placeholder="La ce te gândești?" aria-label="Textul postării"></textarea>
+      <input name="media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime">
+      <button type="submit">Publică postarea</button>
+    </form>
+    <div id="socialFeed" aria-live="polite">Autentifică-te pentru a vedea postările.</div>
+  </section>
+</section>
+</main>
+
+<footer>"""
+h=rep(h,a,b,'interfata feed')
 b="  <section class=\\\"sl-social-module\\\" aria-label=\\\"Profil și comunitate\\\">\n    <h2>Profil și comunitate</h2>\n    <p>Publică fotografii, videoclipuri și mesaje pentru comunitate.</p>\n    <form id=\\\"socialPostForm\\\" class=\\\"sl-composer\\\">\n      <textarea name=\\\"body\\\" maxlength=\\\"2000\\\" placeholder=\\\"La ce te gândești?\\\" aria-label=\\\"Textul postării\\\"></textarea>\n      <input name=\\\"media\\\" type=\\\"file\\\" accept=\\\"image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime\\\">\n      <button type=\\\"submit\\\">Publică postarea</button>\n    </form>\n    <div id=\\\"socialFeed\\\" aria-live=\\\"polite\\\">Autentifică-te pentru a vedea postările.</div>\n  </section>\n</section>\n</main>\n\n<footer>"
 h=rep(h,a,b,'interfata feed')
 h=rep(h,'<script src="/app.js"></script>',
