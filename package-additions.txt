@@ -1,0 +1,6 @@
+Instalează dependențele în terminalul proiectului:
+npm install multer
+
+Dacă folosești Render, adaugă un disk persistent sau un serviciu de stocare extern.
+Pentru acest modul demonstrativ, fișierele sunt salvate în folderul uploads/.
+Nu folosi stocarea locală ephemeral din Render pentru producție.

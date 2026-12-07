@@ -1,0 +1,13 @@
+.sl-social-module{max-width:980px;margin:24px auto;padding:0 16px;color:#f5f3ff}
+.sl-composer,.sl-post{background:#15132a;border:1px solid #39305e;border-radius:18px;padding:16px;margin:14px 0}
+.sl-composer textarea,.sl-composer input[type=file],.sl-post input{width:100%;margin:8px 0}
+.sl-composer textarea{min-height:90px;resize:vertical;background:#0d0b1c;color:white;border:1px solid #4d4078;border-radius:12px;padding:12px}
+.sl-composer button,.sl-post button{background:#6d4aff;color:white;border:0;border-radius:10px;padding:9px 14px;cursor:pointer}
+.sl-post-user{display:flex;justify-content:space-between;gap:12px;color:#c9c2e8}
+.sl-post-user time{font-size:12px;opacity:.7}
+.sl-post>img,.sl-post>video{display:block;width:100%;max-height:560px;object-fit:contain;background:#080711;border-radius:12px;margin:12px 0}
+.sl-post-actions{display:flex;gap:10px;flex-wrap:wrap}
+.sl-comments{margin-top:12px;border-top:1px solid #39305e;padding-top:8px}
+.sl-comments p{padding:6px 0}
+.sl-comments form{display:flex;gap:8px}
+.sl-comments input{flex:1;min-width:0;background:#0d0b1c;color:white;border:1px solid #4d4078;border-radius:10px;padding:10px}
