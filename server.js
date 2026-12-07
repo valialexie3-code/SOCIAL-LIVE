@@ -38,9 +38,22 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false }
 });
 
-  connectionString: process.env.DATABASE_URL,
+const databaseUrl = new URL(process.env.DATABASE_URL);
+
+// Eliminăm parametrii SSL care pot suprascrie setarea de mai jos.
+databaseUrl.searchParams.delete('sslmode');
+databaseUrl.searchParams.delete('ssl');
+databaseUrl.searchParams.delete('sslcert');
+databaseUrl.searchParams.delete('sslkey');
+databaseUrl.searchParams.delete('sslrootcert');
+
+const pool = new Pool({
+  connectionString: databaseUrl.toString(),
   ssl: { rejectUnauthorized: false }
 });
+
+app.use(express.json({ limit: '1mb' }));
+
 
 app.use(express.json({ limit: '1mb' }));
 
