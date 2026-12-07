@@ -1004,6 +1004,33 @@ function renderLives(lives) {
   const element = $('#liveList');
   if (!element) return;
 
+  // Actualizează lista de transmisiuni disponibile pentru duel.
+  const battleTarget = $('#battleTarget');
+
+  if (battleTarget) {
+    const previousValue = battleTarget.value;
+
+    battleTarget.innerHTML =
+      '<option value="">Alege un LIVE pentru duel</option>';
+
+    (lives || [])
+      .filter(live => live.id !== currentLive)
+      .forEach(live => {
+        const option = document.createElement('option');
+        option.value = live.id;
+        option.textContent =
+          live.host + ' — ' + live.viewers + ' spectatori';
+
+        battleTarget.append(option);
+      });
+
+    if ([...battleTarget.options].some(option =>
+      option.value === previousValue
+    )) {
+      battleTarget.value = previousValue;
+    }
+  }
+
   element.innerHTML = '';
 
   if (!lives || lives.length === 0) {
@@ -1401,9 +1428,9 @@ $('#logout').addEventListener('click', logout);
 
 // SESIUNE EXISTENTĂ
 
-if (token) enterApp();
+if (token) {
+  enterApp();
 } else {
   authView.classList.remove('hidden');
   appView.classList.add('hidden');
 }
-
