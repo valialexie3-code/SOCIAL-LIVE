@@ -23,7 +23,21 @@ if (!SECRET || !process.env.DATABASE_URL) {
   process.exit(1);
 }
 
+
+const databaseUrl = new URL(process.env.DATABASE_URL);
+
+// Eliminăm parametrii SSL care pot suprascrie setarea de mai jos.
+databaseUrl.searchParams.delete('sslmode');
+databaseUrl.searchParams.delete('ssl');
+databaseUrl.searchParams.delete('sslcert');
+databaseUrl.searchParams.delete('sslkey');
+databaseUrl.searchParams.delete('sslrootcert');
+
 const pool = new Pool({
+  connectionString: databaseUrl.toString(),
+  ssl: { rejectUnauthorized: false }
+});
+
   connectionString: process.env.DATABASE_URL,
   ssl: { rejectUnauthorized: false }
 });
