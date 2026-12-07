@@ -23,9 +23,6 @@ if (!SECRET || !process.env.DATABASE_URL) {
   process.exit(1);
 }
 
-
-const databaseUrl = new URL(process.env.DATABASE_URL);
-
 // Eliminăm parametrii SSL care pot suprascrie setarea de mai jos.
 databaseUrl.searchParams.delete('sslmode');
 databaseUrl.searchParams.delete('ssl');
