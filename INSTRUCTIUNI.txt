@@ -1,15 +1,1 @@
-SOCIAL-LIVE – integrarea profilului și a fluxului de postări
-
-1. Descarcă repository-ul SOCIAL-LIVE ca ZIP din GitHub și dezarhivează-l.
-2. Pune acest fișier Python în același director cu server.js și index.html.
-3. Verifică să existe și server-media.js, profile-feed.js și profile-feed.css în acel director.
-4. Rulează:
-   python integreaza_social_live.py
-5. Scriptul face copii de siguranță (*.backup) și modifică server.js, index.html și profile-feed.js.
-6. Încarcă fișierele modificate înapoi în rădăcina repository-ului GitHub.
-
-Important:
-- package.json trebuie să includă multer. În repository-ul tău este deja inclus.
-- Modulul folosește momentan directorul local uploads/. Pe Render, fișierele locale pot dispărea la redeploy/restart dacă nu ai Persistent Disk. Pentru producție, mută media într-un serviciu precum Cloudinary, S3 sau R2.
-- Acest modul este o bază funcțională pentru postări, like-uri, comentarii și upload; nu include încă un sistem complet de urmărire a profilurilor sau moderare.
-- După integrare, verifică în Render logurile și testează înregistrarea, loginul, pornirea LIVE și publicarea unei postări.
+Vezi instrucțiunile din arhivă. Scriptul se rulează din rădăcina proiectului după dezarhivarea repository-ului GitHub.
