@@ -1402,3 +1402,8 @@ $('#logout').addEventListener('click', logout);
 // SESIUNE EXISTENTĂ
 
 if (token) enterApp();
+} else {
+  authView.classList.remove('hidden');
+  appView.classList.add('hidden');
+}
+
