@@ -859,3 +859,26 @@ footer {
 .normal-gifts button:active {
   transform: scale(0.95);
 }
+
+
+/* Editor profil SOCIAL LIVE */
+.sl-profile-editor { margin: 18px 0; padding: 18px; overflow: hidden; }
+.sl-profile-cover {
+  min-height: 105px; border-radius: 12px; margin-bottom: 14px;
+  background: linear-gradient(120deg, #263b78, #7a3d78);
+  background-size: cover; background-position: center;
+}
+.sl-profile-heading { display:flex; align-items:center; gap:14px; margin-bottom:14px; }
+.sl-profile-heading img {
+  width:76px; height:76px; object-fit:cover; border-radius:50%;
+  border:3px solid rgba(255,255,255,.8); background:#18213a;
+}
+.sl-profile-heading h3 { margin:0 0 5px; }
+.sl-profile-heading p { margin:0; }
+.sl-profile-editor label { display:block; margin:12px 0; }
+.sl-profile-editor input[type="file"],
+.sl-profile-editor textarea {
+  display:block; width:100%; box-sizing:border-box; margin-top:7px;
+}
+.sl-profile-editor textarea { min-height:76px; resize:vertical; }
+.sl-profile-editor [role="status"] { min-height:1.2em; }
