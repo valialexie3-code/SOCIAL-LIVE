@@ -147,6 +147,14 @@
 
 <section id="appView" class="hidden">
 
+  <nav class="sl-main-nav" aria-label="Navigare în aplicație">
+    <button type="button" data-go="dashboard">🏠 Acasă</button>
+    <button type="button" data-go="profileEditor">👤 Profil</button>
+    <button type="button" data-go="socialPostForm">✍️ Postări</button>
+    <button type="button" data-go="socialGallery">🖼️ Galerie</button>
+    <button type="button" data-go="dashboard">🔴 LIVE</button>
+  </nav>
+
   <div class="welcome">
     <div>
       <span class="eyebrow">BINE AI VENIT</span>
@@ -156,7 +164,7 @@
     <button id="logout" class="ghost">Ieșire</button>
   </div>
 
-  <section class="sl-profile-editor panel" aria-label="Profilul meu">
+  <section id="profileEditor" class="sl-profile-editor panel" aria-label="Profilul meu">
     <div id="slCoverPreview" class="sl-profile-cover"></div>
     <div class="sl-profile-heading">
       <img id="slAvatarPreview" src="/icon-192.png" alt="Fotografie de profil">
@@ -169,7 +177,7 @@
     <p id="slProfileStatus" class="muted" role="status"></p>
   </section>
 
-  <section class="sl-social-module">
+  <section id="socialPosts" class="sl-social-module">
     <h2>👤 Profilul meu și galeria</h2>
 
     <form id="socialPostForm" class="sl-composer">
@@ -185,9 +193,11 @@
     <div id="socialFeed">
       Se încarcă postările...
     </div>
+    <h3 id="galleryHeading">Galeria comunității</h3>
+    <div id="socialGallery" class="sl-gallery"><p class="muted">Fotografiile și videoclipurile publicate vor apărea aici.</p></div>
   </section>
   
-  <div class="dashboard">
+  <div id="dashboard" class="dashboard">
     <div class="panel start-panel">
       <div class="live-icon">▶</div>
       <h3>Este rândul tău!</h3>
@@ -336,6 +346,15 @@
 <script src="/app.js"></script>
 <script src="/profile-feed.js"></script>
 <script src="/profile-ui.js"></script>
+<script>
+document.addEventListener("click", event => {
+  const button = event.target.closest("[data-go]");
+  if (!button) return;
+  const target = document.getElementById(button.dataset.go);
+  if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.querySelectorAll(".sl-main-nav button").forEach(item => item.classList.toggle("active", item === button));
+});
+</script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
