@@ -170,6 +170,20 @@ app.get('/profile-feed.js', (req, res) =>
 app.get('/profile-feed.css', (req, res) =>
   res.sendFile(path.join(__dirname, 'profile-feed.css'))
 );
+
+app.get('/profile-ui.js', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.sendFile(path.join(__dirname, 'profile-ui.js'));
+});
+
+app.get('/manifest.json', (req, res) =>
+  res.sendFile(path.join(__dirname, 'manifest.json'))
+);
+
+app.get('/service-worker.js', (req, res) => {
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile(path.join(__dirname, 'service-worker.js'));
+});
 app.get('/reset-password', (req, res) =>
   res.sendFile(path.join(__dirname, 'index.html'))
 );
