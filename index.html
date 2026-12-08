@@ -156,6 +156,19 @@
     <button id="logout" class="ghost">Ieșire</button>
   </div>
 
+  <section class="sl-profile-editor panel" aria-label="Profilul meu">
+    <div id="slCoverPreview" class="sl-profile-cover"></div>
+    <div class="sl-profile-heading">
+      <img id="slAvatarPreview" src="/icon-192.png" alt="Fotografie de profil">
+      <div><h3 id="slProfileName">Profilul meu</h3><p id="slProfileStats" class="muted">Se încarcă profilul...</p></div>
+    </div>
+    <label>Fotografie de profil <input id="slAvatarInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
+    <label>Fotografie copertă <input id="slCoverInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
+    <label>Despre mine <textarea id="slProfileBio" maxlength="300" placeholder="Scrie câteva cuvinte despre tine..."></textarea></label>
+    <button type="button" id="slSaveProfile" class="primary">Salvează profilul</button>
+    <p id="slProfileStatus" class="muted" role="status"></p>
+  </section>
+
   <section class="sl-social-module">
     <h2>👤 Profilul meu și galeria</h2>
 
@@ -322,6 +335,7 @@
 <script src="/socket.io/socket.io.js"></script>
 <script src="/app.js"></script>
 <script src="/profile-feed.js"></script>
+<script src="/profile-ui.js"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
