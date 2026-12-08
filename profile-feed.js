@@ -121,6 +121,18 @@
 
     root.innerHTML = posts.map(renderPost).join('') ||
       '<p>Nu există postări încă. Fii primul care publică!</p>';
+
+    const gallery = document.querySelector('#socialGallery');
+    if (gallery) {
+      const mediaPosts = posts.filter(post => post.media_url);
+      gallery.innerHTML = mediaPosts.map(post => {
+        const media = post.media_type === 'video'
+          ? '<video controls playsinline preload="metadata" src="' + escapeHtml(post.media_url) + '"></video>'
+          : '<img loading="lazy" src="' + escapeHtml(post.media_url) + '" alt="Fotografie publicată">';
+        return '<article class="sl-gallery-item">' + media +
+          '<small>@' + escapeHtml(post.username) + '</small></article>';
+      }).join('') || '<p class="muted">Galeria este goală. Publică prima fotografie sau primul videoclip!</p>';
+    }
   }
 
   async function showComments(postId) {
