@@ -205,6 +205,15 @@ app.get('/healthz', async (req, res) => {
   }
 });
 
+// Configurație publică necesară butonului Google Identity Services.
+// Client ID este public; secretul OAuth nu este expus în browser.
+app.get('/api/config', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    googleClientId: process.env.GOOGLE_CLIENT_ID || ''
+  });
+});
+
 // ÎNREGISTRARE CONT
 app.post('/api/register', async (req, res) => {
   try {

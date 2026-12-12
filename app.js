@@ -203,13 +203,26 @@ window.handleGoogleCredential = async response => {
   }
 };
 
-function initializeGoogle() {
+const googleConfigPromise = fetch('/api/config')
+  .then(response => {
+    if (!response.ok) throw new Error('Configurația Google nu este disponibilă.');
+    return response.json();
+  })
+  .catch(() => ({ googleClientId: '' }));
+
+async function initializeGoogle() {
   const meta = document.querySelector('meta[name="google-client-id"]');
-  const clientId = meta?.content;
+  let clientId = meta?.content || '';
 
   if (!clientId || clientId === 'PUNE_AICI_GOOGLE_CLIENT_ID') {
+    const config = await googleConfigPromise;
+    clientId = config.googleClientId || '';
+    if (meta && clientId) meta.content = clientId;
+  }
+
+  if (!clientId) {
     $('#googleError').textContent =
-      'Autentificarea Google necesită configurarea Client ID.';
+      'Autentificarea Google nu este configurată pe server. Adaugă GOOGLE_CLIENT_ID în variabilele aplicației.';
     return;
   }
 
