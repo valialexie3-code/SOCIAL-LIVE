@@ -1,0 +1,27 @@
+name: Validate Social Live
+
+on:
+  pull_request:
+  push:
+    branches:
+      - fix/social-app-stability-2026-12-12
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Check JavaScript syntax
+        run: |
+          node --check server.js
+          node --check server-media.js
+          node --check app.js
+          node --check profile-feed.js
+          node --check profile-ui.js
